@@ -1,1 +1,41 @@
-# sideways-drifter
+# Sideways Lot
+
+A free 3D drift game with a new course every day, a shared leaderboard, leader ghosts and a garage.
+Plain HTML and JavaScript, no build step. Everything that gets served is in `docs/`.
+
+## Launch checklist (about 20 minutes)
+
+### 1. Database (Supabase, free tier)
+1. Create a project at supabase.com.
+2. **SQL Editor → New query**, paste all of `supabase/schema.sql`, press **Run**.
+3. **Authentication → Sign In / Providers**: turn on **Allow anonymous sign-ins**.
+4. **Project Settings → API**: copy the **Project URL** and the **anon public** key.
+5. Put both into `docs/config.js`. The anon key is meant to be public. Never use the `service_role` key there.
+
+### 2. Hosting (pick one, all free)
+- **GitHub Pages:** repo **Settings → Pages → Deploy from a branch → main / docs**.
+- **Cloudflare Pages / Netlify / Vercel:** import the repo and set the output directory to `docs` (no build command).
+
+Then set `shareUrl` in `docs/config.js` to the live address (for example `https://sidewayslot.com/`), so share cards link to it.
+
+### 3. Before you post anywhere
+- Put your contact address in `docs/privacy.html` (replace `CONTACT_EMAIL_HERE`).
+- Optional: buy a short domain and point it at the host. A name people can type from a video helps a lot.
+- Open the site on your phone and on a laptop, play one ranked run, and check that it appears on the board.
+
+## How the leaderboard is protected
+- Players sign in anonymously; nobody can write to the tables directly.
+- `start_run` counts the three ranked tries per player per day on the server.
+- `submit_score` accepts one submission per run, only between 20 seconds and 5 minutes after it started, and rejects scores that are impossible for the time taken. It also validates names and colours.
+- This stops casual cheating, not a determined hacker: the game still runs in the browser. If the board gets abused, the next step is replaying the submitted ghost on the server and checking the score from it.
+
+## Housekeeping
+Once a week, run the two `delete` lines at the bottom of `schema.sql`, or schedule them with Supabase's cron extension.
+To remove a bad name: **Table Editor → scores**, find the row and delete it.
+
+## Files
+- `docs/index.html`: the whole game
+- `docs/config.js`: your Supabase settings
+- `docs/og.png`: link-preview image for TikTok bios, Discord, iMessage and so on
+- `docs/privacy.html`: privacy page
+- `supabase/schema.sql`: tables, security rules and the two server functions

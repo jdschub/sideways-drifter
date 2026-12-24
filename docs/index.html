@@ -1,0 +1,1234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Sideways Lot</title>
+<meta name="description" content="A free 3D drift game with a new course every day. Clip the posts, fill the zones, chain the combo and beat today's leaderboard. Plays in your browser on phone or desktop.">
+<meta property="og:title" content="Sideways Lot: a new drift course every day">
+<meta property="og:description" content="Clip the posts, fill the zones, chain the combo. Three ranked runs a day. Can you beat today's leader?">
+<meta property="og:image" content="og.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#2a1a12">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#fff;--accent:#ff4a2b;--sun:#ffc35a;--panel:rgba(22,15,10,.72);--line:rgba(255,255,255,.2)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#f3c58f;color:var(--ink);font:16px/1.4 "Chakra Petch",system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block}
+button,input{font:700 15px "Chakra Petch",sans-serif}
+button{color:#fff;background:var(--panel);border:1.5px solid rgba(255,255,255,.3);border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover:not(:disabled){border-color:#fff}
+button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+button:disabled{opacity:.45;cursor:not-allowed}
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 2px 6px rgba(0,0,0,.5)}
+#glow{position:fixed;inset:0;pointer-events:none;transition:box-shadow .3s}
+#flash{position:fixed;inset:0;pointer-events:none;opacity:0;background:#fff}
+.tl{position:absolute;left:16px;top:70px}.tr{position:absolute;right:16px;top:70px;text-align:right}
+.lbl{font-size:13px;opacity:.85}
+.big{font-size:34px;font-weight:700;line-height:1.05}
+#combo{position:absolute;left:50%;top:15%;transform:translateX(-50%);text-align:center;transition:opacity .2s}
+#cpts{font-size:56px;font-weight:700;line-height:1;transition:transform .12s}
+#cpts.bump{transform:scale(1.25)}
+.pill{display:inline-block;margin:6px 3px 0;padding:2px 12px;border-radius:6px;font-size:20px;font-weight:700}
+#cmul{background:var(--accent)}#czone{background:var(--sun);color:#2a1606;text-shadow:none}
+#tier{position:absolute;left:50%;top:27%;transform:translateX(-50%);font-size:64px;font-weight:700;white-space:nowrap;opacity:0;letter-spacing:.02em}
+#tier.show{animation:tier 1.4s ease-out forwards}
+@keyframes tier{0%{opacity:0;transform:translate(-50%,0) scale(2.2)}12%{opacity:1;transform:translate(-50%,0) scale(1)}75%{opacity:1}100%{opacity:0;transform:translate(-50%,-20px) scale(.95)}}
+#pops{position:absolute;left:50%;top:40%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:2px}
+.pop{font-size:26px;font-weight:700;white-space:nowrap;animation:pop 1.3s ease-out forwards}
+@keyframes pop{0%{opacity:0;transform:translateY(12px) scale(.7)}15%{opacity:1;transform:scale(1.15)}70%{opacity:1}100%{opacity:0;transform:translateY(-36px)}}
+#count{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font-size:120px;font-weight:700}
+#angle{position:absolute;left:16px;bottom:16px}
+#bar{width:160px;height:8px;background:rgba(255,255,255,.25);border-radius:4px;margin-top:6px;overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:var(--accent)}
+#gauge{position:absolute;right:16px;bottom:16px;text-align:right}#gauge .big{font-size:48px}
+#menu{position:fixed;top:10px;left:10px;right:10px;display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;z-index:6}
+#menu button{backdrop-filter:blur(6px);min-height:40px}
+.ov{position:fixed;inset:0;display:none;place-items:center;background:linear-gradient(180deg,rgba(40,20,8,.1),rgba(30,14,6,.72));z-index:5;padding:64px 16px 16px;overflow:auto;touch-action:pan-y}
+.ov.on{display:grid}
+.card{max-width:900px;width:100%;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px;align-items:start}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;backdrop-filter:blur(8px)}
+h1{font-size:52px;line-height:1.05;margin:0 0 6px}
+h2{font-size:22px;margin:0 0 10px}
+.sub{opacity:.9;margin:0 0 14px}
+.mod{display:inline-block;background:var(--sun);color:#2a1606;padding:3px 10px;border-radius:6px;font-weight:700;margin-bottom:6px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.go{background:var(--accent);border-color:var(--accent);min-height:54px;font-size:19px;padding:0 24px}
+.lvl{display:flex;align-items:center;gap:10px;margin:14px 0 4px;font-weight:700}
+.xp{flex:1;height:10px;background:rgba(255,255,255,.18);border-radius:5px;overflow:hidden}
+.xp i{display:block;height:100%;background:var(--sun);width:0;transition:width .8s}
+.board{list-style:none;margin:0;padding:0;font-size:15px}
+.board li{display:grid;grid-template-columns:2.2em 14px minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--line)}
+.board li.me{background:rgba(255,74,43,.25);border-radius:8px}
+.board .dot{width:14px;height:14px;border-radius:50%}
+.board .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.board .sc{font-weight:700;font-variant-numeric:tabular-nums}
+.medal{font-size:12px;padding:1px 7px;border-radius:5px;color:#1c1006;font-weight:700}
+.m0{background:#c98a55}.m1{background:#d5dae0}.m2{background:#ffc35a}.m3{background:#8ff0e6}
+.note{font-size:13px;opacity:.8;margin-top:8px}
+details{margin-top:12px;font-size:14px}summary{cursor:pointer;min-height:32px}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin-top:8px}
+.keys b{display:inline-block;padding:0 7px;background:rgba(255,255,255,.18);border-radius:5px}
+.res h1{font-size:44px}
+.score{font-size:64px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.brk{display:grid;grid-template-columns:1fr auto;gap:4px 12px;margin:14px 0;font-size:15px}
+.brk b{text-align:right;font-variant-numeric:tabular-nums}
+.bigmedal{display:inline-block;font-size:22px;padding:4px 16px;border-radius:8px;color:#1c1006;font-weight:700;margin:10px 0 0;animation:pop2 .6s ease-out}
+@keyframes pop2{0%{transform:scale(2.5);opacity:0}100%{transform:scale(1);opacity:1}}
+#unlocks{color:var(--sun);font-weight:700;min-height:1.4em}
+#garage{position:fixed;top:0;right:0;bottom:0;width:min(380px,100%);background:var(--panel);backdrop-filter:blur(10px);border-left:1px solid var(--line);z-index:7;display:none;flex-direction:column;touch-action:pan-y}
+#garage.on{display:flex}
+#gHead{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line)}
+#gBody{overflow:auto;padding:6px 16px 24px}
+.sec{margin-top:14px}.sec h3{margin:0 0 8px;font-size:15px;opacity:.9}
+.opts{display:flex;flex-wrap:wrap;gap:6px}
+.opts button{min-height:40px;padding:0 12px;font-size:14px}
+.opts button.on{background:var(--accent);border-color:var(--accent)}
+.opts .sw{width:40px;padding:0;border-radius:50%;border:2px solid rgba(255,255,255,.5);position:relative}
+.opts .sw.on{border:3px solid #fff;box-shadow:0 0 0 2px var(--accent)}
+.opts .sw small{position:absolute;inset:auto 0 -2px;font-size:10px;color:#fff;text-shadow:0 1px 2px #000}
+.lock{font-size:11px;opacity:.9;margin-left:4px}
+input[type=range]{width:100%;accent-color:var(--accent);min-height:32px}
+input[type=color]{width:44px;height:40px;border:0;background:none;padding:0;cursor:pointer}
+.judge{display:grid;grid-template-columns:4.5em minmax(0,1fr) 2.4em;gap:6px 10px;align-items:center;margin-top:12px;font-size:14px}
+.judge .jb{height:8px;background:rgba(255,255,255,.18);border-radius:4px;overflow:hidden}.judge .jb i{display:block;height:100%;background:var(--sun);width:0;transition:width .9s}
+.judge b{text-align:right}.judge .tot{grid-column:1/-1;font-weight:700;font-size:16px}
+.share{margin-top:14px;background:rgba(0,0,0,.28);border-radius:10px;padding:10px 12px}
+.share pre{margin:0 0 8px;font:15px/1.45 "Chakra Petch",sans-serif;white-space:pre-wrap;user-select:text;-webkit-user-select:text}
+#mini{position:absolute;right:16px;top:156px;width:120px;height:120px;border-radius:10px;background:rgba(20,14,10,.45)}
+#hMap{width:100%;max-width:230px;display:block;margin:2px auto 8px}
+.targets{font-size:13px;opacity:.85;text-align:center;margin-bottom:14px}
+.nick{display:flex;align-items:center;gap:10px;margin-top:12px;font-weight:700;font-size:14px}.nick input{flex:1;max-width:220px;min-height:44px;font-size:16px;padding:0 12px;border-radius:10px;border:1.5px solid rgba(255,255,255,.35);background:rgba(0,0,0,.3);color:#fff}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--sun);border-radius:12px;padding:10px 18px;font-weight:700;z-index:9;display:none;max-width:90vw;text-align:center}
+#touch{position:fixed;inset:auto 0 0 0;height:180px;display:none;pointer-events:none;z-index:3}
+#touch button{position:absolute;pointer-events:auto;width:76px;height:76px;border-radius:50%;font-size:20px;background:rgba(0,0,0,.35)}
+#touch .act{background:rgba(255,74,43,.55)}
+@media (pointer:coarse){body.playing #touch{display:block}#gauge,#angle{bottom:190px}}
+@media(max-width:760px){#mini{top:196px;width:96px;height:96px}.card{grid-template-columns:minmax(0,1fr)}h1{font-size:40px}.big{font-size:26px}#cpts{font-size:42px}#tier{font-size:44px}#gauge .big{font-size:36px}.tl,.tr{top:110px}}
+@media(prefers-reduced-motion:reduce){.pop,#tier.show,.bigmedal{animation-duration:.01s}}
+</style>
+</head>
+<body>
+<div id="glow"></div><div id="flash"></div>
+<div id="hud">
+  <div class="tl"><div class="lbl" id="scoreLbl">Score</div><div class="big" id="score">0</div></div>
+  <div class="tr"><div class="lbl" id="timeLbl">Time</div><div class="big" id="time">0</div><div class="lbl" id="gateLbl"></div></div>
+  <canvas id="mini" width="240" height="240"></canvas>
+  <div id="combo" style="opacity:0"><div id="cpts">0</div><span class="pill" id="cmul">x1</span><span class="pill" id="czone" hidden>Zone x2</span></div>
+  <div id="tier"></div>
+  <div id="pops"></div>
+  <div id="count"></div>
+  <div id="angle"><div class="lbl">Drift angle</div><div class="big" id="ang">0°</div><div id="bar"><i id="barI"></i></div></div>
+  <div id="gauge"><div class="big" id="spd">0</div><div class="lbl">km/h</div></div>
+</div>
+<div id="menu">
+  <button id="bDaily">Daily course</button>
+  <button id="bFree">Free drive</button>
+  <button id="bGarage">Garage</button>
+  <button id="bCam" title="Camera (C)">Cam</button>
+  <button id="bMute" title="Sound (M)">Sound on</button>
+</div>
+
+<div class="ov on" id="home">
+  <div class="card">
+    <div class="box">
+      <h1>Sideways Lot</h1>
+      <p class="sub">A new course every day, the same for everyone. Drift through the gates, chain your combo and climb today's board.</p>
+      <div class="mod" id="hMod"></div>
+      <div id="hModD" class="sub" style="margin-bottom:6px"></div>
+      <div class="note" id="hReset"></div>
+      <div class="lvl"><span id="hLv">Lv 1</span><div class="xp"><i id="hXp"></i></div><span id="hStreak"></span></div>
+      <label class="nick" for="nick">Driver name <input id="nick" maxlength="16" autocomplete="nickname" spellcheck="false"></label>
+      <div class="row" style="margin-top:14px"><button class="go" id="hGo">Race today's course</button><button id="hFree">Free drive</button><button id="hGarage">Garage</button></div>
+      <details><summary>Controls and scoring</summary>
+        <div class="keys">
+          <span><b>W</b> <b>↑</b></span><span>Throttle</span>
+          <span><b>A</b> <b>D</b></span><span>Steer, countersteer to hold a slide</span>
+          <span><b>S</b> <b>↓</b></span><span>Brake, reverse</span>
+          <span><b>Space</b></span><span>Handbrake to kick the rear out</span>
+          <span><b>C</b> <b>R</b> <b>M</b></span><span>Camera, restart, sound</span>
+        </div>
+        <p class="note">Scored like a real drift competition. Line: drift through each gate close to the yellow inner clipping post, and swing through the yellow outer zones before the turns (double points inside). Angle: hold a big slide. Style: stay sideways, link left-to-right transitions, never crash. Points build with speed and angle, the multiplier climbs to x5 while you hold a drift, and close calls and chasing the ghost add more. Hitting anything wipes the combo.</p>
+        <p class="note">You get three ranked runs a day and your best one counts. Practice after that is unlimited and never changes the board.</p>
+      </details>
+      <p class="small" style="margin-top:10px;opacity:.7"><a href="privacy.html" style="color:inherit">Privacy</a> · Free to play</p>
+    </div>
+    <div class="box">
+      <h2 id="cTitle">Today's course</h2>
+      <svg id="hMap" viewBox="0 0 200 200" role="img" aria-label="Map of today's course"></svg>
+      <div class="targets" id="hTargets"></div>
+      <h2 id="bTitle">Today's leaderboard</h2>
+      <ol class="board" id="board1"></ol>
+      <div class="note" id="boardNote1">Loading scores…</div>
+    </div>
+  </div>
+</div>
+
+<div class="ov" id="results">
+  <div class="card res">
+    <div class="box">
+      <h1 id="rTitle">Course complete</h1>
+      <div class="score" id="rScore">0</div>
+      <div id="rMedal"></div>
+      <div class="judge" id="rJudge"></div>
+      <div class="brk" id="rBrk"></div>
+      <div class="lvl"><span id="rLv">Lv 1</span><div class="xp"><i id="rXp"></i></div><span id="rXpGain"></span></div>
+      <div id="unlocks"></div>
+      <div class="share" id="rShare"><pre id="shareTxt"></pre><button id="bShare">Copy result</button></div>
+      <div class="row" style="margin-top:12px"><button class="go" id="rAgain">Race again</button><button id="rGarage">Garage</button><button id="rHome">Menu</button></div>
+    </div>
+    <div class="box">
+      <h2 id="rRank">Today's leaderboard</h2>
+      <ol class="board" id="board2"></ol>
+      <div class="note" id="boardNote2"></div>
+    </div>
+  </div>
+</div>
+
+<div id="garage">
+  <div id="gHead"><h2 style="margin:0">Garage</h2><button id="gDone">Done</button></div>
+  <div id="gBody"></div>
+</div>
+<div id="toast"></div>
+
+<div id="touch">
+  <button id="tL" style="left:16px;bottom:24px" aria-label="Steer left">◀</button>
+  <button id="tR" style="left:104px;bottom:24px" aria-label="Steer right">▶</button>
+  <button id="tB" style="right:192px;bottom:24px">Brk</button>
+  <button id="tH" class="act" style="right:104px;bottom:60px">E-brk</button>
+  <button id="tG" class="act" style="right:16px;bottom:24px">Gas</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const fmt = n => Math.round(n).toLocaleString();
+const LOT = 150;
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+
+// ---------- day + seeded random ----------
+const utcDay = (o = 0) => new Date(Date.now() + o * 864e5).toISOString().slice(0, 10);
+let DAY = utcDay();
+function hash(s) { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; }
+function rng(seed) { let a = seed; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+const PALETTES = [
+  { name: 'Golden hour', top: 0x6fa8d4, mid: 0xf7c98d, low: 0xf09a6a, fog: 0xf0b98a, sun: 0xffd29a, hemi: 0xffe3c0 },
+  { name: 'High noon', top: 0x3f8fd8, mid: 0xbfe0f2, low: 0xe9d6b4, fog: 0xd8e3e3, sun: 0xffffff, hemi: 0xeef6ff },
+  { name: 'Pink dusk', top: 0x40598c, mid: 0xf3a99c, low: 0xf07c5c, fog: 0xe8a08a, sun: 0xffb08a, hemi: 0xffc6b0 },
+];
+const MODS = [
+  { id: 'classic', name: 'Classic tarmac', desc: 'Normal grip. Pure skill.', grip: 1 },
+  { id: 'wet', name: 'Wet lot', desc: 'Slippery all day: easier to slide, harder to hold.', grip: 0.72 },
+  { id: 'zones', name: 'Big zones', desc: 'Outer zones are 40% bigger.', grip: 1, zone: 1.4 },
+  { id: 'tight', name: 'Needle gates', desc: 'Gates are narrow, and gate bonuses pay double.', grip: 1, gateW: 7, gateX: 2 },
+  { id: 'frenzy', name: 'Gate frenzy', desc: 'Fourteen gates, and close calls pay double.', grip: 1, gates: 14, closeX: 2 },
+];
+const TIME_LIMIT = 90, RANKED = 3, LAUNCH = '2026-12-24', SHARE_URL = (window.SL_CONFIG && window.SL_CONFIG.shareUrl) || location.href.split('#')[0].split('?')[0];
+const MEDALS = [{ n: 'Bronze', s: 75000 }, { n: 'Silver', s: 190000 }, { n: 'Gold', s: 340000 }, { n: 'Platinum', s: 560000 }];
+const medalOf = s => { let m = -1; MEDALS.forEach((x, i) => { if (s >= x.s) m = i; }); return m; };
+const TIERS = [{ s: 10000, n: 'Nice', c: '#ffffff' }, { s: 25000, n: 'Great', c: '#ffe08a' }, { s: 50000, n: 'Sick', c: '#ffc35a' }, { s: 100000, n: 'Insane', c: '#ff8a3a' }, { s: 200000, n: 'Unreal', c: '#ff4a2b' }, { s: 400000, n: 'Godlike', c: '#8ff0e6' }];
+
+// ---------- progression ----------
+let xp = store.get('sl_xp', 0);
+const needFor = L => 1000 + 500 * L;
+function levelInfo(x) { let L = 1, r = x; while (r >= needFor(L)) { r -= needFor(L); L++; } return { L, r, need: needFor(L) }; }
+let streak = store.get('sl_streak', { last: '', n: 0 });
+
+// ---------- garage parts ----------
+const PAINTS = [['#e63b2e', 1], ['#f1f1ee', 1], ['#f2c230', 1], ['#1e9c9a', 1], ['#2b2b30', 1], ['#2f6fd6', 1], ['#ff7a1a', 2], ['#6bd65a', 3], ['#ff5fa2', 4], ['#7a2cff', 5], ['#8ff0e6', 7], ['#c9a35a', 9]];
+const RIMS = [['#c0c4ca', 1], ['#1b1c1f', 1], ['#f2c230', 2], ['#e63b2e', 3], ['#ffffff', 3], ['#b87333', 5]];
+const GLOWS = [['#ff4a2b', 4], ['#2fd5ff', 4], ['#7a2cff', 5], ['#6bff7a', 6], ['#ff5fa2', 8]];
+const SMOKES = [['#f2ebe4', 1], ['#ff5fa2', 5], ['#2fd5ff', 5], ['#ffc35a', 6], ['#6bff7a', 7], ['#ff4a2b', 9]];
+const PARTS = {
+  finish: { t: 'Finish', o: [['gloss', 'Gloss', 1], ['matte', 'Matte', 2], ['metal', 'Metallic', 3], ['pearl', 'Pearl', 6]] },
+  kit: { t: 'Body kit', o: [['stock', 'Stock', 1], ['street', 'Street', 2], ['wide', 'Widebody', 5]] },
+  wing: { t: 'Wing', o: [['none', 'None', 1], ['duck', 'Ducktail', 1], ['gt', 'GT wing', 3], ['swan', 'Swan neck', 6]] },
+  wheel: { t: 'Wheels', o: [['five', '5-spoke', 1], ['mesh', 'Mesh', 2], ['dish', 'Deep dish', 4], ['fan', 'Turbofan', 7]] },
+  stripe: { t: 'Stripes', o: [['none', 'None', 1], ['rally', 'Rally', 2], ['side', 'Side', 3], ['hood', 'Hood panel', 4]] },
+  roof: { t: 'Roof', o: [['body', 'Body colour', 1], ['black', 'Black', 2], ['accent', 'Stripe colour', 3]] },
+};
+const DEF = { paint: '#e63b2e', finish: 'gloss', kit: 'stock', wing: 'duck', wheel: 'five', rim: '#c0c4ca', stripe: 'none', stripeC: '#ffffff', roof: 'body', glow: '', smoke: '#f2ebe4', height: 0, camber: 0.04 };
+let cfg = Object.assign({}, DEF, store.get('sl_cfg', {}));
+const CUSTOM_LV = 4;
+
+// ---------- renderer / scene ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0xf0b98a, 160, 720);
+const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 2000);
+const mat = (c, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.85, flatShading: true }, o));
+
+const skyGeo = new THREE.SphereGeometry(1200, 32, 16);
+skyGeo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(skyGeo.attributes.position.count * 3), 3));
+const skyMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false });
+scene.add(new THREE.Mesh(skyGeo, skyMat));
+const sunDisc = new THREE.Mesh(new THREE.CircleGeometry(40, 32), new THREE.MeshBasicMaterial({ color: 0xfff1c4, fog: false }));
+sunDisc.position.set(-700, 140, 800); sunDisc.lookAt(0, 0, 0); scene.add(sunDisc);
+const hemi = new THREE.HemisphereLight(0xffe3c0, 0x8a6040, 0.5); scene.add(hemi);
+const sunL = new THREE.DirectionalLight(0xffd29a, 1.2);
+sunL.castShadow = true; sunL.shadow.mapSize.set(2048, 2048);
+Object.assign(sunL.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 200 });
+sunL.shadow.bias = -0.0005; scene.add(sunL, sunL.target);
+const pmrem = new THREE.PMREMGenerator(renderer);
+let envRT = null;
+function applyPalette(p) {
+  const pos = skyGeo.attributes.position, col = skyGeo.attributes.color, top = new THREE.Color(p.top), mid = new THREE.Color(p.mid), low = new THREE.Color(p.low), c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i) / 1200;
+    if (y > 0.08) c.copy(mid).lerp(top, Math.min(1, (y - 0.08) / 0.5)); else c.copy(low).lerp(mid, clamp((y + 0.05) / 0.13, 0, 1));
+    col.setXYZ(i, c.r, c.g, c.b);
+  }
+  col.needsUpdate = true;
+  scene.fog.color.set(p.fog); sunL.color.set(p.sun); hemi.color.set(p.hemi);
+  const es = new THREE.Scene(), sky = new THREE.Mesh(skyGeo, skyMat); sky.scale.setScalar(0.04); es.add(sky);
+  const g = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshBasicMaterial({ color: 0x3a3634 })); g.rotation.x = -Math.PI / 2; g.position.y = -1; es.add(g);
+  if (envRT) envRT.dispose();
+  envRT = pmrem.fromScene(es, 0.04); scene.environment = envRT.texture;
+}
+
+// ---------- static world ----------
+{
+  const sand = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), mat(0xd7a874, { flatShading: false }));
+  sand.rotation.x = -Math.PI / 2; sand.position.y = -0.02; sand.receiveShadow = true; scene.add(sand);
+  const S = 2048, k = S / (LOT * 2), cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const c = cv.getContext('2d'), X = x => (x + LOT) * k, Z = z => (z + LOT) * k;
+  c.fillStyle = '#3b3a3d'; c.fillRect(0, 0, S, S);
+  for (let i = 0; i < 60000; i++) { const v = 50 + Math.random() * 25 | 0; c.fillStyle = `rgba(${v},${v},${v + 3},.5)`; c.fillRect(Math.random() * S, Math.random() * S, 2, 2); }
+  for (let i = 0; i < 14; i++) { c.fillStyle = `rgba(${30 + Math.random() * 20 | 0},${30 + Math.random() * 20 | 0},34,.35)`; c.fillRect(Math.random() * S, Math.random() * S, 80 + Math.random() * 260, 80 + Math.random() * 260); }
+  c.strokeStyle = 'rgba(240,240,230,.85)'; c.lineWidth = 0.18 * k;
+  for (const zz of [-LOT + 4, LOT - 4]) for (let x = -130; x <= 130; x += 3) { c.beginPath(); c.moveTo(X(x), Z(zz)); c.lineTo(X(x), Z(zz + (zz < 0 ? 6 : -6))); c.stroke(); }
+  c.setLineDash([3 * k, 3 * k]);
+  c.beginPath(); c.moveTo(X(-130), Z(0)); c.lineTo(X(130), Z(0)); c.stroke();
+  c.beginPath(); c.moveTo(X(0), Z(-130)); c.lineTo(X(0), Z(130)); c.stroke();
+  c.setLineDash([]);
+  c.strokeStyle = 'rgba(15,15,15,.22)'; c.lineWidth = 0.3 * k;
+  for (let i = 0; i < 26; i++) { const cx = X((Math.random() - .5) * 220), cz = Z((Math.random() - .5) * 220), r = (5 + Math.random() * 10) * k, a = Math.random() * 6; c.beginPath(); c.arc(cx, cz, r, a, a + 3); c.stroke(); c.beginPath(); c.arc(cx + 1.4 * k, cz, r, a, a + 3); c.stroke(); }
+  const tex = new THREE.CanvasTexture(cv); tex.anisotropy = renderer.capabilities.getMaxAnisotropy(); tex.encoding = THREE.sRGBEncoding;
+  const lot = new THREE.Mesh(new THREE.PlaneGeometry(LOT * 2, LOT * 2), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, envMapIntensity: 0.3 }));
+  lot.rotation.x = -Math.PI / 2; lot.receiveShadow = true; scene.add(lot);
+  for (let i = 0; i < 70; i++) {
+    const a = i / 70 * Math.PI * 2 + Math.random() * 0.08, d = 420 + Math.random() * 280, h = 40 + Math.random() * 110;
+    const m = new THREE.Mesh(new THREE.ConeGeometry(50 + Math.random() * 70, h, 5 + (Math.random() * 3 | 0)), mat([0xc4845a, 0xb8714c, 0xd29a6c, 0xa86446][i % 4], { envMapIntensity: 0.3 }));
+    m.position.set(Math.cos(a) * d, h / 2 - 2, Math.sin(a) * d); m.rotation.y = Math.random() * 6; scene.add(m);
+  }
+}
+const boxes = [];
+function addBox(x, z, w, h, d, color, ry = 0, list = boxes, parent = scene) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color));
+  m.position.set(x, h / 2, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; parent.add(m);
+  const rot = Math.abs(Math.sin(ry)) > 0.7;
+  list.push({ x, z, hx: (rot ? d : w) / 2, hz: (rot ? w : d) / 2 });
+  return m;
+}
+for (let s = -LOT; s < LOT; s += 6) {
+  const col = ((s / 6) & 1) ? 0xf1ece2 : 0xd8402c;
+  for (const [x, z, w, d] of [[s + 3, -LOT, 6, 1.6], [s + 3, LOT, 6, 1.6], [-LOT, s + 3, 1.6, 6], [LOT, s + 3, 1.6, 6]]) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 1.1, d), mat(col)); m.position.set(x, 0.55, z); m.castShadow = m.receiveShadow = true; scene.add(m);
+  }
+}
+boxes.push({ x: 0, z: -LOT, hx: LOT, hz: 0.8, wall: 1 }, { x: 0, z: LOT, hx: LOT, hz: 0.8, wall: 1 }, { x: -LOT, z: 0, hx: 0.8, hz: LOT, wall: 1 }, { x: LOT, z: 0, hx: 0.8, hz: LOT, wall: 1 });
+for (const [x, z, ry, c] of [[105, 95, 0, 0x2f6f8f], [111, 95, 0, 0xc0582f], [-112, -85, Math.PI / 2, 0x3f7f4f], [-20, -125, Math.PI / 2, 0xc9a03a], [-95, 105, 0, 0x8f3b30]]) {
+  const m = addBox(x, z, 2.5, 2.6, 12, c, ry);
+  for (let i = -5; i <= 5; i += 1.0) { const r = new THREE.Mesh(new THREE.BoxGeometry(2.56, 2.4, 0.12), mat(new THREE.Color(c).multiplyScalar(0.8))); r.position.set(0, 0, i); m.add(r); }
+}
+{
+  const lampHead = mat(0xfff3cf, { emissive: 0xffd58a, emissiveIntensity: 0.8 });
+  for (const x of [-80, 80]) for (const z of [-80, 80]) {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 9, 8), mat(0x555a60)); p.position.set(x, 4.5, z); p.castShadow = true; scene.add(p);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.2, 0.3), mat(0x555a60)); arm.position.set(x + 1.1, 8.9, z); scene.add(arm);
+    const hd = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.25, 0.5), lampHead); hd.position.set(x + 2.1, 8.75, z); scene.add(hd);
+    addBox(x, z, 0.9, 0.6, 0.9, 0x9a948a);
+  }
+}
+
+// ---------- daily course ----------
+let dayLayer = null, gates = [], dBoxes = [], cones = [], ZONES = [], MOD = MODS[0], PAL = PALETTES[0];
+const coneGeo = new THREE.ConeGeometry(0.28, 0.75, 10), coneMat = mat(0xff6a1a), coneBase = new THREE.BoxGeometry(0.6, 0.06, 0.6), bandMat = mat(0xffffff);
+function boxDist(o, x, z) { const cx = clamp(x, o.x - o.hx, o.x + o.hx), cz = clamp(z, o.z - o.hz, o.z + o.hz); return Math.hypot(x - cx, z - cz); }
+const LAYOUTS = ['Switchback', 'Figure eight', 'Sweepers', 'Technical'];
+let SPAWN = { x: 0, z: -20, h: 0 }, LAYOUT = 'Technical', COURSE = [];
+const dayNo = () => Math.round((Date.parse(DAY) - Date.parse(LAUNCH)) / 864e5) + 1;
+const triesUsed = () => store.get('sl_tries_' + DAY, 0);
+function layoutPoints(kind, R, N) {
+  let P = [];
+  if (kind === 'Switchback') {
+    for (let i = 0; i < N; i++) P.push({ x: (i % 2 ? -1 : 1) * (55 + R() * 30), z: -100 + i * 200 / (N - 1) + (R() - .5) * 8 });
+  } else if (kind === 'Figure eight') {
+    const t0 = R() * 6.283;
+    for (let i = 0; i < N; i++) { const t = t0 + i / N * 6.283; P.push({ x: 100 * Math.cos(t), z: 190 * Math.sin(t) * Math.cos(t) }); }
+  } else if (kind === 'Sweepers') {
+    const t0 = R() * 6.283, k = 0.12 + R() * 0.18, lobes = 2 + (R() * 2 | 0);
+    for (let i = 0; i < N; i++) { const t = t0 + i / N * 6.283, rr = 92 * (1 + k * Math.cos(lobes * t)); P.push({ x: rr * Math.cos(t), z: rr * Math.sin(t) }); }
+  } else {
+    let x = 0, z = -20, h = 0;
+    for (let i = 0; i < N; i++) {
+      let ok = false, nx, nz, nh;
+      for (let t = 0; t < 40 && !ok; t++) {
+        let turn = (R() - .5) * 2.8; if (Math.abs(turn) < 0.5) turn = (turn < 0 ? -1 : 1) * (0.5 + R() * 0.3);
+        nh = h + turn; const d = 30 + R() * 14; nx = x + Math.sin(nh) * d; nz = z + Math.cos(nh) * d;
+        ok = Math.abs(nx) < 112 && Math.abs(nz) < 112 && boxes.every(o => o.wall || boxDist(o, nx, nz) > 12) && P.every(p => Math.hypot(p.x - nx, p.z - nz) > 20) && Math.hypot(nx, nz + 20) > 15;
+      }
+      if (!ok) { nh = Math.atan2(-x, -z); nx = x + Math.sin(nh) * 32; nz = z + Math.cos(nh) * 32; }
+      P.push({ x: nx, z: nz }); x = nx; z = nz; h = nh;
+    }
+    return P;
+  }
+  const th = R() * 6.283, c = Math.cos(th), sn = Math.sin(th), mx = R() < .5 ? -1 : 1;
+  P = P.map(p => ({ x: (p.x * c - p.z * sn) * mx, z: p.x * sn + p.z * c }));
+  const m = Math.max(...P.map(p => Math.max(Math.abs(p.x), Math.abs(p.z))));
+  if (m > 110) P = P.map(p => ({ x: p.x * 110 / m, z: p.z * 110 / m }));
+  for (const p of P) for (const o of boxes) {
+    if (o.wall) continue; const d = boxDist(o, p.x, p.z);
+    if (d < 12) { const dx = p.x - o.x, dz = p.z - o.z, l = Math.hypot(dx, dz) || 1; p.x += dx / l * (12 - d); p.z += dz / l * (12 - d); }
+  }
+  P.forEach(p => { p.x = clamp(p.x, -115, 115); p.z = clamp(p.z, -115, 115); });
+  return P;
+}
+function setupDay() {
+  DAY = utcDay();
+  const R = rng(hash('sideways:' + DAY));
+  PAL = PALETTES[R() * PALETTES.length | 0]; MOD = MODS[R() * MODS.length | 0]; LAYOUT = LAYOUTS[R() * LAYOUTS.length | 0];
+  applyPalette(PAL);
+  if (dayLayer) scene.remove(dayLayer);
+  dayLayer = new THREE.Group(); scene.add(dayLayer);
+  gates = []; dBoxes = []; cones = []; ZONES = [];
+  const N = MOD.gates || 10, W = MOD.gateW || 10, loop = LAYOUT === 'Figure eight' || LAYOUT === 'Sweepers';
+  const pts = layoutPoints(LAYOUT, R, N);
+  // spawn behind gate 1, facing into it
+  {
+    const p0 = pts[0], p1 = pts[1], pv = loop ? pts[N - 1] : { x: 2 * p0.x - p1.x, z: 2 * p0.z - p1.z };
+    let tx = p1.x - pv.x, tz = p1.z - pv.z; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
+    SPAWN = { x: clamp(p0.x - tx * 26, -135, 135), z: clamp(p0.z - tz * 26, -135, 135), h: Math.atan2(tx, tz) };
+    for (const o of boxes) { if (o.wall) continue; const d = boxDist(o, SPAWN.x, SPAWN.z); if (d < 4) { SPAWN.x += (SPAWN.x - o.x > 0 ? 1 : -1) * (5 - d); } }
+  }
+  COURSE = pts;
+  const postMat = mat(0x222226), stripeMat = mat(0xf1ece2), clipMat = mat(0xffc35a, { emissive: 0xffa020, emissiveIntensity: 0.35 });
+  pts.forEach((p, i) => {
+    const prev = i ? pts[i - 1] : SPAWN, next = pts[i + 1] || (loop ? pts[0] : { x: p.x + (p.x - prev.x), z: p.z + (p.z - prev.z) });
+    let tx = next.x - prev.x, tz = next.z - prev.z; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+    const nx = -tz, nz = tx, a = { x: p.x + nx * W / 2, z: p.z + nz * W / 2 }, b = { x: p.x - nx * W / 2, z: p.z - nz * W / 2 };
+    const cross = (p.x - prev.x) * (next.z - p.z) - (p.z - prev.z) * (next.x - p.x), side = cross > 0 ? 1 : -1, inner = side > 0 ? b : a;
+    const g = new THREE.Group(); dayLayer.add(g);
+    for (const q of [a, b]) {
+      const isIn = q === inner;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 5, 10), postMat); post.position.set(q.x, 2.5, q.z); post.castShadow = true; g.add(post);
+      for (let k = 0; k < 3; k++) { const band = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.235, isIn ? 0.9 : 0.4, 10), isIn ? clipMat : stripeMat); band.position.set(q.x, 0.8 + k * 1.4, q.z); g.add(band); }
+      dBoxes.push({ x: q.x, z: q.z, hx: 0.3, hz: 0.3 });
+    }
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; const c = cv.getContext('2d');
+    c.fillStyle = '#ffffff'; c.fillRect(0, 0, 256, 64); c.fillStyle = '#1c1006'; c.font = '700 44px "Chakra Petch",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(i + 1), 128, 34);
+    const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding;
+    const bm = new THREE.MeshStandardMaterial({ map: tex, emissive: 0xff4a2b, emissiveIntensity: 0, roughness: 0.6 });
+    const banner = new THREE.Mesh(new THREE.BoxGeometry(W, 0.9, 0.15), bm); banner.position.set(p.x, 4.8, p.z); banner.rotation.y = Math.atan2(nx, nz) + Math.PI / 2; banner.castShadow = true; g.add(banner);
+    const cur = new THREE.Mesh(new THREE.PlaneGeometry(W, 4.4), new THREE.MeshBasicMaterial({ color: 0xff4a2b, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }));
+    cur.position.set(p.x, 2.3, p.z); cur.rotation.y = banner.rotation.y; g.add(cur);
+    const line = new THREE.Mesh(new THREE.PlaneGeometry(W, 0.5), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 }));
+    line.rotation.x = -Math.PI / 2; line.rotation.z = banner.rotation.y; line.position.set(p.x, 0.025, p.z); g.add(line);
+    gates.push({ a, b, x: p.x, z: p.z, g, bm, cur, line, done: false, inner, side, tx, tz, nx, nz, W });
+    if (i > 0 && R() < 0.7) {
+      const n = 2 + (R() * 2 | 0);
+      for (let k = 0; k < n; k++) { const off = W * 0.8 + 2 + R() * 4, along = -4 - R() * 8; addCone(p.x + nx * off * side + tx * along, p.z + nz * off * side + tz * along); }
+    }
+  });
+  // outer clipping zones: on the outside of the entry, before a gate
+  const Z = MOD.zone || 1, picks = [];
+  for (let k = 0; k < 3 && picks.length < 3; k++) {
+    let i, guard = 0; do { i = 1 + (R() * (N - 1) | 0); guard++; } while (guard < 30 && picks.some(j => Math.abs(j - i) < 2)); picks.push(i);
+  }
+  const zc = document.createElement('canvas'); zc.width = 64; zc.height = 128; { const c = zc.getContext('2d'); c.fillStyle = 'rgba(255,195,90,.14)'; c.fillRect(0, 0, 64, 128); c.strokeStyle = 'rgba(255,195,90,.55)'; c.lineWidth = 3; for (let y = -64; y < 128; y += 14) { c.beginPath(); c.moveTo(0, y); c.lineTo(64, y + 64); c.stroke(); } c.strokeStyle = '#ffc35a'; c.lineWidth = 6; c.strokeRect(3, 3, 58, 122); }
+  const zt = new THREE.CanvasTexture(zc); zt.encoding = THREE.sRGBEncoding;
+  for (const i of picks) {
+    const g = gates[i], ox = g.nx * g.side, oz = g.nz * g.side;
+    const zn = { x: g.x + ox * W * 0.32 - g.tx * 9, z: g.z + oz * W * 0.32 - g.tz * 9, tx: g.tx, tz: g.tz, nx: g.nx, nz: g.nz, ha: 8 * Z, hc: W * 0.45 * Z, hit: false, gate: i };
+    ZONES.push(zn);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(zn.hc * 2, zn.ha * 2), new THREE.MeshBasicMaterial({ map: zt, transparent: true, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2; m.rotation.z = Math.atan2(g.tx, g.tz); m.position.set(zn.x, 0.03, zn.z); dayLayer.add(m);
+  }
+  for (const c of cones) dayLayer.add(c.g);
+  refreshHome();
+}
+function zoneAt(x, z) {
+  for (const zn of ZONES) { const dx = x - zn.x, dz = z - zn.z; if (Math.abs(dx * zn.tx + dz * zn.tz) < zn.ha && Math.abs(dx * zn.nx + dz * zn.nz) < zn.hc) return zn; }
+  return null;
+}
+const toMap = (x, z, S) => [(-x + LOT) / (2 * LOT) * S, (-z + LOT) / (2 * LOT) * S];
+function mapSVG() {
+  const P = v => v.map(n => n.toFixed(1)).join(',');
+  let o = '<rect x="1" y="1" width="198" height="198" rx="12" fill="#2f2d30" stroke="rgba(255,255,255,.3)"/>';
+  for (const zn of ZONES) {
+    const c = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([u, v]) => toMap(zn.x + zn.tx * zn.ha * u + zn.nx * zn.hc * v, zn.z + zn.tz * zn.ha * u + zn.nz * zn.hc * v, 200));
+    o += `<polygon points="${c.map(P).join(' ')}" fill="rgba(255,195,90,.35)" stroke="#ffc35a" stroke-width="1"/>`;
+  }
+  const path = [SPAWN, ...COURSE].map(p => P(toMap(p.x, p.z, 200))).join(' ');
+  o += `<polyline points="${path}" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="2" stroke-dasharray="4 4" stroke-linejoin="round"/>`;
+  const sp = toMap(SPAWN.x, SPAWN.z, 200); o += `<circle cx="${sp[0].toFixed(1)}" cy="${sp[1].toFixed(1)}" r="4" fill="#fff"/>`;
+  gates.forEach((g, i) => {
+    const [x, y] = toMap(g.x, g.z, 200), [ix, iy] = toMap(g.inner.x, g.inner.z, 200);
+    o += `<circle cx="${ix.toFixed(1)}" cy="${iy.toFixed(1)}" r="2.2" fill="#ffc35a"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="7" fill="#ff4a2b"/><text x="${x.toFixed(1)}" y="${(y + 3.2).toFixed(1)}" font-size="9" font-weight="700" text-anchor="middle" fill="#fff" font-family="Chakra Petch,sans-serif">${i + 1}</text>`;
+  });
+  return o;
+}
+function addCone(x, z) {
+  if (Math.abs(x) > 140 || Math.abs(z) > 140) return;
+  const g = new THREE.Group();
+  const c = new THREE.Mesh(coneGeo, coneMat); c.position.y = 0.4; c.castShadow = true; g.add(c);
+  const cb = new THREE.Mesh(coneBase, coneMat); cb.position.y = 0.03; g.add(cb);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.21, 0.12, 10), bandMat); band.position.y = 0.45; g.add(band);
+  cones.push({ g, x0: x, z0: z, x, z, y: 0, vx: 0, vy: 0, vz: 0, down: false, sp: 0, cd: 0 });
+}
+function resetCourse() {
+  for (const c of cones) { Object.assign(c, { x: c.x0, z: c.z0, y: 0, vx: 0, vy: 0, vz: 0, down: false }); c.g.rotation.set(0, 0, 0); }
+  gates.forEach(g => { g.done = false; g.g.visible = true; });
+}
+
+// ---------- car builder ----------
+function makeCar(c, ghost) {
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const gm = ghost ? new THREE.MeshBasicMaterial({ color: ghost, transparent: true, opacity: 0.35, depthWrite: false }) : null;
+  const F = { gloss: [0.1, 0.32, 0.6], matte: [0, 0.9, 0], metal: [0.75, 0.28, 0.4], pearl: [0.45, 0.18, 1] }[c.finish] || [0.1, 0.32, 1];
+  const paint = gm || new THREE.MeshPhysicalMaterial({ color: c.paint, metalness: F[0], roughness: F[1], clearcoat: F[2], clearcoatRoughness: 0.15, flatShading: true, envMapIntensity: 0.3 });
+  const dark = gm || mat(0x16171a, { roughness: 0.5 }), glass = gm || new THREE.MeshStandardMaterial({ color: 0x1b2530, roughness: 0.05, metalness: 0.8 });
+  const stripeM = gm || new THREE.MeshPhysicalMaterial({ color: c.stripeC, metalness: F[0], roughness: F[1], clearcoat: F[2], flatShading: true });
+  const roofM = gm || (c.roof === 'black' ? mat(0x111114, { roughness: 0.4 }) : c.roof === 'accent' ? stripeM : paint);
+  const tail = gm || new THREE.MeshStandardMaterial({ color: 0x7a0f0f, emissive: 0xff2010, emissiveIntensity: 0.4 });
+  const head = gm || new THREE.MeshStandardMaterial({ color: 0xfffbe8, emissive: 0xfff2c0, emissiveIntensity: 0.6 });
+  const P = (w, h, d, m, x, y, z, g = body) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = !ghost; g.add(o); return o; };
+  const wide = c.kit === 'wide';
+  P(1.84, 0.5, 4.3, paint, 0, 0.58, 0);
+  P(1.8, 0.16, 1.5, paint, 0, 0.88, 1.25);
+  P(1.5, 0.52, 1.9, glass, 0, 1.1, -0.25);
+  P(1.52, 0.08, 1.5, roofM, 0, 1.39, -0.35);
+  P(1.9, 0.22, 4.36, dark, 0, 0.36, 0);
+  for (const s of [1, -1]) { P(0.5, 0.14, 0.05, head, 0.6 * s, 0.68, 2.16); P(0.55, 0.14, 0.05, tail, 0.58 * s, 0.7, -2.16); P(0.06, 0.06, 4.32, dark, 0.93 * s, 0.72, 0); }
+  if (c.kit !== 'stock') { P(1.96, 0.08, 0.45, dark, 0, 0.26, 2.05); P(1.7, 0.1, 0.3, dark, 0, 0.3, -2.15); for (const s of [1, -1]) P(0.12, 0.12, 2.0, dark, 0.98 * s, 0.3, 0); }
+  if (wide) for (const s of [1, -1]) for (const zz of [1.35, -1.35]) P(0.28, 0.32, 1.2, paint, 1.0 * s, 0.68, zz);
+  if (c.wing === 'duck') { const o = P(1.7, 0.08, 0.35, paint, 0, 0.9, -2.0); o.rotation.x = -0.35; }
+  if (c.wing === 'gt') { P(1.8, 0.06, 0.42, dark, 0, 1.25, -2.05); for (const s of [1, -1]) P(0.08, 0.38, 0.3, dark, 0.7 * s, 1.05, -2.0); }
+  if (c.wing === 'swan') { const w = P(2.0, 0.06, 0.5, dark, 0, 1.6, -2.1); w.rotation.x = 0.12; for (const s of [1, -1]) { P(0.06, 0.6, 0.12, dark, 0.55 * s, 1.35, -2.02); P(0.04, 0.42, 0.6, dark, 1.0 * s, 1.55, -2.1); } }
+  if (c.stripe === 'rally') for (const s of [1, -1]) { P(0.2, 0.02, 1.5, stripeM, 0.22 * s, 0.97, 1.25); P(0.2, 0.02, 1.5, stripeM, 0.22 * s, 1.44, -0.35); P(0.2, 0.02, 1.0, stripeM, 0.22 * s, 0.84, -1.6); }
+  if (c.stripe === 'side') for (const s of [1, -1]) P(0.02, 0.12, 3.4, stripeM, (wide ? 0.93 : 0.925) * s, 0.55, 0.1);
+  if (c.stripe === 'hood') P(1.2, 0.02, 1.2, stripeM, 0, 0.97, 1.3);
+  const track = wide ? 0.97 : 0.86, wheels = [];
+  const tireG = new THREE.CylinderGeometry(0.36, 0.36, wide ? 0.36 : 0.3, 16), rimM = gm || new THREE.MeshStandardMaterial({ color: c.rim, metalness: 0.7, roughness: 0.3 });
+  for (const [x, z, front] of [[track, 1.35, 1], [-track, 1.35, 1], [track, -1.35, 0], [-track, -1.35, 0]]) {
+    const pivot = new THREE.Group(); pivot.position.set(x, 0.36, z); root.add(pivot);
+    const cam = new THREE.Group(); cam.rotation.z = (x > 0 ? 1 : -1) * c.camber; pivot.add(cam);
+    const spin = new THREE.Group(); cam.add(spin);
+    const t = new THREE.Mesh(tireG, dark); t.rotation.z = Math.PI / 2; t.castShadow = !ghost; spin.add(t);
+    const out = (x > 0 ? 1 : -1) * (wide ? 0.17 : 0.14);
+    const n = { five: 5, mesh: 10, dish: 6, fan: 0 }[c.wheel] ?? 5;
+    const lip = new THREE.Mesh(new THREE.CylinderGeometry(c.wheel === 'dish' ? 0.3 : 0.25, c.wheel === 'dish' ? 0.3 : 0.25, 0.04, 16), c.wheel === 'fan' ? rimM : dark);
+    lip.rotation.z = Math.PI / 2; lip.position.x = out * (c.wheel === 'dish' ? 1.02 : 0.98); spin.add(lip);
+    for (let k = 0; k < n; k++) {
+      const s = new THREE.Group(); s.rotation.x = k / n * Math.PI * 2; spin.add(s);
+      const sp = new THREE.Mesh(new THREE.BoxGeometry(0.05, c.wheel === 'dish' ? 0.2 : 0.23, n > 6 ? 0.03 : 0.07), rimM); sp.position.set(out * (c.wheel === 'dish' ? 0.85 : 1.06), c.wheel === 'dish' ? 0.1 : 0.12, 0); s.add(sp);
+    }
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.06, 8), rimM); hub.rotation.z = Math.PI / 2; hub.position.x = out * 1.1; spin.add(hub);
+    wheels.push({ pivot, spin, front, x, z });
+  }
+  body.position.y = c.height;
+  if (!ghost) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x2 = cv.getContext('2d');
+    const gr = x2.createRadialGradient(32, 32, 4, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x2.fillStyle = gr; x2.fillRect(0, 0, 64, 64);
+    const s = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false }));
+    s.rotation.x = -Math.PI / 2; s.position.y = 0.03; root.add(s);
+    if (c.glow) {
+      const gp = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 4.2), new THREE.MeshBasicMaterial({ color: c.glow, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
+      gp.rotation.x = -Math.PI / 2; gp.position.y = 0.04; root.add(gp);
+      const pl = new THREE.PointLight(c.glow, 2.2, 7, 2); pl.position.y = 0.25; root.add(pl);
+    }
+  }
+  return { root, body, wheels, tail: ghost ? null : tail };
+}
+let CAR = null;
+function rebuildCar() { if (CAR) scene.remove(CAR.root); CAR = makeCar(cfg); scene.add(CAR.root); store.set('sl_cfg', cfg); }
+
+// ---------- effects ----------
+const MAXSEG = 6000, skidPos = new Float32Array(MAXSEG * 18), skidGeo = new THREE.BufferGeometry();
+skidGeo.setAttribute('position', new THREE.BufferAttribute(skidPos, 3));
+const skid = new THREE.Mesh(skidGeo, new THREE.MeshBasicMaterial({ color: 0x0c0c0c, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+skid.frustumCulled = false; scene.add(skid);
+let segI = 0; const lastMark = [null, null];
+function addSeg(a, b, w) {
+  const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1, nx = -dz / l * w, nz = dx / l * w, y = 0.02;
+  skidPos.set([a.x + nx, y, a.z + nz, a.x - nx, y, a.z - nz, b.x + nx, y, b.z + nz, a.x - nx, y, a.z - nz, b.x - nx, y, b.z - nz, b.x + nx, y, b.z + nz], segI * 18);
+  segI = (segI + 1) % MAXSEG; skidGeo.attributes.position.needsUpdate = true;
+}
+function clearSkids() { skidPos.fill(0); skidGeo.attributes.position.needsUpdate = true; }
+const softTex = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d'); const g = c.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.5, 'rgba(255,255,255,.5)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(cv); })();
+function pool(n, additive) {
+  const a = [];
+  for (let i = 0; i < n; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, transparent: true, depthWrite: false, opacity: 0, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending })); s.visible = false; scene.add(s); a.push({ s, life: 0, max: 1, vx: 0, vy: 0, vz: 0, a: 1, grow: 5, g: 0 }); }
+  a.i = 0; return a;
+}
+const smoke = pool(170, false), sparks = pool(120, true);
+function emit(P, x, y, z, vx, vy, vz, max, a, grow, color, g = 0, size = 0.8) {
+  const p = P[P.i = (P.i + 1) % P.length];
+  p.s.position.set(x, y, z); Object.assign(p, { vx, vy, vz, life: 0, max, a, grow, g, size }); p.s.material.color.set(color); p.s.visible = true;
+}
+function burst(x, z, color, n = 40, speed = 9) {
+  for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, s = speed * (0.5 + Math.random() * 0.7); emit(sparks, x, 1, z, Math.cos(a) * s, 3 + Math.random() * 6, Math.sin(a) * s, 0.6 + Math.random() * 0.5, 1, 0, color, -14, 0.5); }
+}
+function tickPool(P, dt) {
+  for (const p of P) {
+    if (!p.s.visible) continue;
+    p.life += dt; const t = p.life / p.max;
+    if (t >= 1) { p.s.visible = false; continue; }
+    p.vy += p.g * dt; p.s.position.x += p.vx * dt; p.s.position.y = Math.max(0.1, p.s.position.y + p.vy * dt); p.s.position.z += p.vz * dt; p.vx *= 0.97; p.vz *= 0.97;
+    const sc = p.size + t * p.grow; p.s.scale.set(sc, sc, 1); p.s.material.opacity = p.a * (1 - t) * Math.min(1, t * 8);
+  }
+}
+const arrow = new THREE.Group();
+{
+  const sh = new THREE.Shape(); sh.moveTo(0, 1.1); sh.lineTo(0.9, -0.5); sh.lineTo(0, -0.1); sh.lineTo(-0.9, -0.5); sh.closePath();
+  const m = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({ color: 0xff4a2b, depthTest: false, transparent: true, opacity: 0.95, side: THREE.DoubleSide }));
+  m.rotation.x = Math.PI / 2 - 0.85; m.renderOrder = 10; arrow.add(m);
+}
+scene.add(arrow);
+
+// ---------- UI helpers ----------
+let flashA = 0;
+function flash(color, a = 0.35) { $('flash').style.background = color; flashA = a; }
+function popup(text, color = '#fff') {
+  const p = document.createElement('div'); p.className = 'pop'; p.textContent = text; p.style.color = color;
+  const box = $('pops'); box.prepend(p); while (box.children.length > 4) box.lastChild.remove();
+  setTimeout(() => p.remove(), 1300);
+}
+function showTier(t) { const el = $('tier'); el.textContent = t.n + '!'; el.style.color = t.c; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); }
+let toastT = 0;
+function toast(msg, ms = 3200) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => t.style.display = 'none', ms); }
+
+// ---------- input ----------
+const keys = {};
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  const k = e.key.toLowerCase(); keys[k] = true;
+  if (k === ' ' || k.startsWith('arrow')) e.preventDefault();
+  if (e.repeat) return;
+  if (k === 'c') cycleCam(); if (k === 'r' && (mode === 'free' || mode === 'daily')) { if (mode === 'daily') startDaily(); else resetCar(); } if (k === 'm') toggleMute();
+});
+addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+const touch = { l: 0, r: 0, g: 0, b: 0, h: 0 };
+for (const [id, k] of [['tL', 'l'], ['tR', 'r'], ['tG', 'g'], ['tB', 'b'], ['tH', 'h']]) {
+  const el = $(id);
+  el.addEventListener('pointerdown', e => { e.preventDefault(); touch[k] = 1; el.setPointerCapture?.(e.pointerId); initAudio(); });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, () => { touch[k] = 0; });
+}
+const inp = () => ({
+  thr: (keys.w || keys.arrowup || touch.g) ? 1 : 0, brk: (keys.s || keys.arrowdown || touch.b) ? 1 : 0,
+  st: ((keys.d || keys.arrowright || touch.r) ? 1 : 0) - ((keys.a || keys.arrowleft || touch.l) ? 1 : 0), hb: (keys[' '] || touch.h) ? 1 : 0,
+});
+let orbitA = 0.6, drag = null;
+renderer.domElement.addEventListener('pointerdown', e => { if (mode === 'menu' || mode === 'garage' || mode === 'results') drag = e.clientX; });
+addEventListener('pointermove', e => { if (drag != null) { orbitA -= (e.clientX - drag) * 0.01; drag = e.clientX; } });
+addEventListener('pointerup', () => drag = null);
+
+// ---------- audio ----------
+let actx = null, eng, eng2, engGain, sqGain, sqFilt, muted = store.get('sl_mute', false);
+$('bMute').textContent = muted ? 'Sound off' : 'Sound on';
+function initAudio() {
+  if (actx) { actx.resume?.(); return; }
+  try {
+    actx = new (window.AudioContext || window.webkitAudioContext)();
+    const master = actx.createGain(); master.gain.value = muted ? 0 : 0.5; master.connect(actx.destination); actx.master = master;
+    const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900;
+    engGain = actx.createGain(); engGain.gain.value = 0.02;
+    eng = actx.createOscillator(); eng.type = 'sawtooth'; eng2 = actx.createOscillator(); eng2.type = 'square';
+    eng.connect(lp); eng2.connect(lp); lp.connect(engGain); engGain.connect(master); eng.start(); eng2.start();
+    const n = actx.createBuffer(1, actx.sampleRate * 2, actx.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    actx.noise = n;
+    const src = actx.createBufferSource(); src.buffer = n; src.loop = true;
+    sqFilt = actx.createBiquadFilter(); sqFilt.type = 'bandpass'; sqFilt.frequency.value = 1700; sqFilt.Q.value = 6;
+    sqGain = actx.createGain(); sqGain.gain.value = 0; src.connect(sqFilt); sqFilt.connect(sqGain); sqGain.connect(master); src.start();
+  } catch (e) { actx = null; }
+}
+function tone(f, dur = 0.18, type = 'sine', vol = 0.25, delay = 0, slide = 0) {
+  if (!actx || muted) return;
+  const t0 = actx.currentTime + delay, o = actx.createOscillator(), g = actx.createGain(); o.type = type;
+  o.frequency.setValueAtTime(f, t0); if (slide) o.frequency.exponentialRampToValueAtTime(f * slide, t0 + dur);
+  g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g); g.connect(actx.master); o.start(t0); o.stop(t0 + dur + 0.05);
+}
+const chord = (base, n = 3, gap = 0.07) => { [1, 1.26, 1.5, 2, 2.52].slice(0, n).forEach((r, i) => tone(base * r, 0.35, 'triangle', 0.18, i * gap)); };
+function thud(v) {
+  if (!actx || muted) return;
+  tone(110, 0.3, 'triangle', Math.min(0.6, v), 0, 0.35);
+  const s = actx.createBufferSource(), g = actx.createGain(), f = actx.createBiquadFilter(); s.buffer = actx.noise; f.type = 'lowpass'; f.frequency.value = 900;
+  g.gain.setValueAtTime(Math.min(0.5, v), actx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + 0.25);
+  s.connect(f); f.connect(g); g.connect(actx.master); s.start(); s.stop(actx.currentTime + 0.3);
+}
+function toggleMute() { muted = !muted; store.set('sl_mute', muted); $('bMute').textContent = muted ? 'Sound off' : 'Sound on'; if (actx) actx.master.gain.value = muted ? 0 : 0.5; }
+
+// ---------- game state ----------
+const car = { x: 0, z: -20, h: 0, vx: 0, vz: 0, w: 0, steer: 0, T: 1, slip: 0, sp: 0, vf: 0, roll: 0, pitch: 0, px: 0, pz: -20 };
+let mode = 'menu', t = 0, count = 0, score = 0, combo = 0, mult = 1, driftT = 0, idle = 0, shake = 0, camMode = 0, tierI = -1, nextGate = 0, gateStreak = 0, fovKick = 0;
+let run = null, rec = [], recT = 0, ghost = null, ghostCar = null, freeBest = 0, ghostPos = null, pend = { close: 0, trans: 0, tandem: 0 }, lastSign = 0, lastDriftAt = -9, tandemOn = false, lastShare = null;
+const CAMS = [{ d: 8.5, h: 3.3, look: 1.2 }, { d: 15, h: 7, look: 0.5 }, { d: 0.01, h: 42, look: 0 }];
+function cycleCam() { camMode = (camMode + 1) % CAMS.length; }
+function resetCar() { Object.assign(car, { x: SPAWN.x, z: SPAWN.z, h: SPAWN.h, vx: 0, vz: 0, w: 0, T: 1, px: SPAWN.x, pz: SPAWN.z }); lastMark[0] = lastMark[1] = null; dropCombo(false); }
+function bank() {
+  if (combo < 1) return;
+  const pts = Math.round(combo); score += pts;
+  if (run) { const ex = pend.close + pend.trans + pend.tandem; run.drift += Math.max(0, pts - ex); run.close += pend.close; run.transP += pend.trans; run.tandem += pend.tandem; run.bestCombo = Math.max(run.bestCombo, pts); }
+  pend = { close: 0, trans: 0, tandem: 0 };
+  popup('+' + fmt(pts), '#ffc35a'); burst(car.x, car.z, '#ffc35a', Math.min(90, 20 + pts / 3000)); tone(880, 0.25, 'triangle', 0.2); tone(1320, 0.3, 'triangle', 0.15, 0.06);
+  combo = 0; mult = 1; driftT = 0; tierI = -1;
+}
+function dropCombo(show = true) {
+  if (show && combo > 500) { popup('Combo lost', '#ff4a2b'); flash('#ff2a10', 0.3); }
+  combo = 0; mult = 1; driftT = 0; idle = 0; tierI = -1; gateStreak = 0; pend = { close: 0, trans: 0, tandem: 0 };
+}
+function setPanels(which) {
+  $('home').classList.toggle('on', which === 'home'); $('results').classList.toggle('on', which === 'results'); $('garage').classList.toggle('on', which === 'garage');
+  document.body.classList.toggle('playing', mode === 'daily' || mode === 'free');
+  $('menu').style.display = which === 'results' ? 'none' : '';
+}
+function goHome() { mode = 'menu'; refreshHome(); setPanels('home'); }
+function startDaily() {
+  initAudio(); if (DAY !== utcDay()) setupDay();
+  mode = 'daily'; t = 0; count = 3.5; score = 0; nextGate = 0; resetCar(); resetCourse(); clearSkids();
+  const tries = triesUsed();
+  run = { drift: 0, gates: 0, close: 0, transP: 0, tandem: 0, timeB: 0, perfect: 0, bestCombo: 0, passed: 0, ranked: tries < RANKED, tryNo: tries + 1, counted: false, lineSum: 0, grades: [], crashes: 0, time: 0, tDrift: 0, angSum: 0, trans: 0 };
+  pend = { close: 0, trans: 0, tandem: 0 }; ZONES.forEach(z => z.hit = false); tandemOn = false; lastSign = 0;
+  rec = []; recT = 0; setPanels(null); pickGhost();
+  $('timeLbl').textContent = 'Time'; $('scoreLbl').textContent = 'Score';
+}
+function startFree() { initAudio(); mode = 'free'; score = 0; run = null; resetCar(); resetCourse(); clearSkids(); setPanels(null); if (ghostCar) ghostCar.root.visible = false; $('timeLbl').textContent = 'Best combo'; $('scoreLbl').textContent = 'Free drive'; }
+function openGarage() { if (mode === 'daily' || mode === 'free') resetCar(); mode = 'garage'; renderGarage(); setPanels('garage'); }
+
+// ---------- physics ----------
+const R_CAR = 1.7;
+function collide() {
+  for (const L of [boxes, dBoxes]) for (const o of L) {
+    const cx = clamp(car.x, o.x - o.hx, o.x + o.hx), cz = clamp(car.z, o.z - o.hz, o.z + o.hz);
+    let dx = car.x - cx, dz = car.z - cz, d = Math.hypot(dx, dz);
+    if (d >= R_CAR) continue;
+    if (d < 1e-4) { dx = car.x - o.x || 1; dz = 0; d = Math.abs(dx); }
+    const nx = dx / d, nz = dz / d; car.x += nx * (R_CAR - d); car.z += nz * (R_CAR - d);
+    const vn = car.vx * nx + car.vz * nz;
+    if (vn < 0) { car.vx -= 1.35 * vn * nx; car.vz -= 1.35 * vn * nz; car.w *= 0.5; if (-vn > 4) { shake = Math.min(1, -vn / 18); thud(-vn / 25); dropCombo(); if (run && mode === 'daily') run.crashes++; } }
+  }
+  for (const c of cones) {
+    if (c.down) continue;
+    const dx = c.x - car.x, dz = c.z - car.z, d = Math.hypot(dx, dz);
+    if (d < 1.9 && car.sp > 1.5) {
+      c.down = true; const n = d || 1;
+      c.vx = car.vx * 0.9 + dx / n * 3; c.vz = car.vz * 0.9 + dz / n * 3; c.vy = 3 + car.sp * 0.15; c.sp = (Math.random() - .5) * 18;
+      thud(0.15); if (combo > 0) dropCombo(); if (run && mode === 'daily') run.crashes += 0.5;
+    }
+  }
+}
+function step(dt, I) {
+  const G = MOD.grip || 1;
+  const fx = Math.sin(car.h), fz = Math.cos(car.h), rx = -Math.cos(car.h), rz = Math.sin(car.h);
+  let vf = car.vx * fx + car.vz * fz, vr = car.vx * rx + car.vz * rz;
+  const sp = Math.hypot(vf, vr);
+  car.steer = lerp(car.steer, I.st, Math.min(1, dt * (I.st ? 7 : 9)));
+  const slipA = Math.abs(Math.atan2(vr, Math.max(0.5, Math.abs(vf))));
+  if (I.hb && sp > 3) car.T -= dt * 4.5;
+  else if (I.thr && Math.abs(car.steer) > 0.55 && sp > 14 * G) car.T -= dt * 1.1 * Math.abs(car.steer) / G;
+  else car.T += dt * (slipA < 0.12 ? 2.6 : I.thr ? 0.28 : 0.9) * G;
+  car.T = clamp(car.T, 0, 1);
+  vr *= Math.exp(-lerp(1.0 * G, 10 * G, car.T * car.T) * dt);
+  if (I.thr) vf += 26 * (1 - clamp(vf / 50, 0, 1)) * dt * (vf < 0 ? 2 : 1);
+  if (I.brk) vf += (vf > 0.5 ? -32 : -12 * (vf > -11 ? 1 : 0)) * dt;
+  if (I.hb) vf -= Math.sign(vf) * 7 * dt;
+  vf -= vf * 0.12 * dt + (I.thr ? 0 : Math.sign(vf) * Math.min(Math.abs(vf), 1.6 * dt));
+  const dirSign = vf < -0.5 ? -1 : 1;
+  let target = -car.steer * 2.5 * clamp(Math.abs(vf) / 9, 0, 1) * dirSign;
+  if (car.T > 0.6) target /= 1 + sp * 0.022; else target *= 1.2;
+  car.w += (target - car.w) * Math.min(1, dt * (car.T > 0.5 ? 10 : 3.2));
+  if (I.hb && sp > 4) car.w += -car.steer * dt * 4;
+  if (I.thr && car.T < 0.5 && sp > 6) car.w += Math.sign(car.w) * dt * 0.6;
+  car.h += car.w * dt;
+  car.vx = fx * vf + rx * vr; car.vz = fz * vf + rz * vr;
+  car.x += car.vx * dt; car.z += car.vz * dt;
+  collide();
+  const fx2 = Math.sin(car.h), fz2 = Math.cos(car.h);
+  car.vf = car.vx * fx2 + car.vz * fz2; car.sp = Math.hypot(car.vx, car.vz);
+  car.slip = car.sp > 2 ? Math.atan2(car.vx * -Math.cos(car.h) + car.vz * Math.sin(car.h), car.vf) : 0;
+}
+function segX(p1, p2, a, b) {
+  const d = (p2.x - p1.x) * (b.z - a.z) - (p2.z - p1.z) * (b.x - a.x); if (Math.abs(d) < 1e-9) return false;
+  const u = ((a.x - p1.x) * (b.z - a.z) - (a.z - p1.z) * (b.x - a.x)) / d, v = ((a.x - p1.x) * (p2.z - p1.z) - (a.z - p1.z) * (p2.x - p1.x)) / d;
+  return u >= 0 && u <= 1 && v >= 0 && v <= 1;
+}
+
+// ---------- scoring events ----------
+function passGate(drifting, slipDeg) {
+  const g = gates[nextGate]; g.done = true; run.passed++;
+  const dIn = Math.hypot(car.x - g.inner.x, car.z - g.inner.z), q = clamp(1 - (dIn - 1.9) / (g.W * 0.6), 0, 1);
+  let bonus, label, col;
+  if (drifting) {
+    gateStreak++;
+    const grade = slipDeg > 55 ? ['Insane', '#8ff0e6', 4] : slipDeg > 40 ? ['Sick', '#ff8a3a', 3] : slipDeg > 25 ? ['Great', '#ffc35a', 2] : ['Good', '#fff', 1];
+    const clip = q > 0.85 ? 'Perfect clip' : q > 0.55 ? 'Clip' : '';
+    bonus = Math.round((2000 + slipDeg * 100) * mult * (MOD.gateX || 1) * (1 + (gateStreak - 1) * 0.25) * (1 + q));
+    label = grade[0] + ' gate' + (clip ? ' · ' + clip : '') + ' +' + fmt(bonus) + (gateStreak > 1 ? '  chain x' + gateStreak : ''); col = grade[1];
+    if (grade[2] >= 3) run.perfect++;
+    run.lineSum += q; run.grades.push(grade[2] + 1);
+    chord(440 * Math.pow(1.06, Math.min(gateStreak, 12)), 2 + Math.min(3, grade[2]));
+    if (q > 0.85) tone(1760, 0.3, 'triangle', 0.12, 0.2);
+    burst(g.x, g.z, grade[1], 50); flash(grade[1], 0.18); fovKick = 6;
+  } else { gateStreak = 0; bonus = 500; label = 'Gate +500'; col = '#fff'; run.lineSum += q * 0.3; run.grades.push(1); tone(660, 0.2, 'triangle', 0.15); burst(g.x, g.z, '#ffffff', 16, 5); }
+  score += bonus; run.gates += bonus; popup(label, col);
+  nextGate++;
+  if (nextGate >= gates.length) endDaily(true);
+}
+function closeCall() {
+  const pts = Math.round(1500 * mult * (MOD.closeX || 1)); combo += pts; pend.close += pts;
+  popup('Close call +' + fmt(pts), '#8ff0e6'); tone(1200, 0.12, 'square', 0.08); tone(1600, 0.12, 'square', 0.06, 0.05);
+}
+
+// ---------- end of run ----------
+function endDaily(finished) {
+  bank();
+  if (finished) { run.timeB = Math.round(Math.max(0, TIME_LIMIT - t) * 800); score += run.timeB; }
+  mode = 'results'; setPanels('results');
+  const final = Math.round(score), m = medalOf(final), N = gates.length;
+  while (run.grades.length < N) run.grades.push(0);
+  const J = {
+    line: Math.round(100 * clamp(0.75 * run.lineSum / N + 0.25 * ZONES.filter(z => z.hit).length / Math.max(1, ZONES.length), 0, 1)),
+    angle: Math.round(100 * clamp(run.tDrift ? run.angSum / run.tDrift / 55 : 0, 0, 1)),
+    style: Math.round(100 * clamp(0.6 * clamp(run.tDrift / Math.max(1, run.time) / 0.7, 0, 1) + 0.2 * Math.min(1, run.trans / 5) + 0.2 * Math.max(0, 1 - run.crashes * 0.34), 0, 1)),
+  };
+  J.total = Math.round(J.line * 0.6 + J.angle * 0.2 + J.style * 0.2);
+  $('rTitle').textContent = (finished ? 'Course complete' : 'Time up') + (run.ranked ? '' : ' · practice');
+  $('rJudge').innerHTML = [['Line', J.line], ['Angle', J.angle], ['Style', J.style]].map(j => `<span>${j[0]}</span><div class="jb"><i data-w="${j[1]}"></i></div><b>${j[1]}</b>`).join('') + `<span class="tot">Judges' score ${J.total} / 100</span>`;
+  setTimeout(() => document.querySelectorAll('#rJudge i').forEach(i => i.style.width = i.dataset.w + '%'), 200);
+  const rows = [['Drift', run.drift], ['Gates (' + run.passed + '/' + N + ')', run.gates], ['Close calls', run.close], ['Transitions (' + run.trans + ')', run.transP], ['Ghost chase', run.tandem], ['Time bonus', run.timeB], ['Best single combo', run.bestCombo]].filter(r => r[1] > 0 || r[0] === 'Drift');
+  $('rBrk').innerHTML = rows.map(r => `<span>${r[0]}</span><b>${fmt(r[1])}</b>`).join('');
+  $('rMedal').innerHTML = '';
+  const next = MEDALS.find(x => x.s > final);
+  const t0 = performance.now();
+  (function countUp() {
+    const k = Math.min(1, (performance.now() - t0) / 1400); $('rScore').textContent = fmt(final * (1 - Math.pow(1 - k, 3)));
+    if (k < 1) { if (Math.random() < 0.5) tone(500 + k * 900, 0.04, 'square', 0.04); requestAnimationFrame(countUp); }
+    else {
+      if (m >= 0) { $('rMedal').innerHTML = `<span class="bigmedal m${m}">${MEDALS[m].n} medal</span>`; chord(392, 3 + Math.min(2, m)); burst(car.x, car.z, ['#c98a55', '#d5dae0', '#ffc35a', '#8ff0e6'][m], 90, 12); }
+      if (next) { const n = document.createElement('div'); n.className = 'note'; n.textContent = fmt(next.s - final) + ' more for ' + next.n + '.'; $('rMedal').append(n); }
+    }
+  })();
+  // personal best for today
+  const key = 'sl_dbest_' + DAY, prevBest = store.get(key, 0), pb = run.ranked && final > prevBest;
+  if (pb) { store.set(key, final); store.set('sl_ghost_' + DAY, { score: final, f: rec }); }
+  if (pb && prevBest > 0) setTimeout(() => { popup('New personal best!', '#ffc35a'); toast('New personal best today: +' + fmt(final - prevBest)); }, 1500);
+  // streak
+  if (streak.last !== DAY) { streak = { last: DAY, n: streak.last === utcDay(-1) ? streak.n + 1 : 1 }; store.set('sl_streak', streak); if (streak.n > 1) setTimeout(() => toast(streak.n + '-day streak! XP bonus +' + Math.min(50, streak.n * 10) + '%'), 2400); }
+  // XP
+  const gain = Math.round(final / 100 * (1 + Math.min(0.5, streak.n * 0.1)) * (!run.ranked ? 0.3 : pb ? 1 : 0.6));
+  awardXP(gain, $('rLv'), $('rXp'), $('rXpGain'));
+  lastShare = { final, m, J, grades: run.grades.slice(), ranked: run.ranked };
+  $('shareTxt').textContent = shareText(); $('bShare').textContent = 'Copy result';
+  refreshHome(); $('rAgain').focus({ preventScroll: true }); $('results').scrollTop = 0;
+  if (run.ranked) submitScore(final, m);
+  else boardNote('Practice run: it does not change the board. Ranked runs reset at midnight UTC.');
+}
+function shareText() {
+  const S = lastShare; if (!S) return '';
+  const sq = ['⬛', '⬜', '🟨', '🟧', '🟥', '🟦'];
+  const rank = boardRows.findIndex(r => r.id === uid);
+  return `Sideways Lot #${dayNo()} · ${LAYOUT}\n${fmt(S.final)} pts${S.m >= 0 ? ' · ' + MEDALS[S.m].n : ''} · Judges ${S.J.total}\n${S.grades.map(c => sq[c]).join('')}\n` +
+    (rank >= 0 ? `#${rank + 1} of ${boardRows.length} today` + (streak.n > 1 ? ' · ' : '\n') : '') + (streak.n > 1 ? streak.n + '-day streak\n' : '') + SHARE_URL;
+}
+$('bShare').onclick = () => {
+  const txt = shareText(); $('shareTxt').textContent = txt;
+  const sel = () => { const rg = document.createRange(); rg.selectNodeContents($('shareTxt')); const w = getSelection(); w.removeAllRanges(); w.addRange(rg); $('bShare').textContent = 'Selected: press copy'; };
+  try { navigator.clipboard.writeText(txt).then(() => { $('bShare').textContent = 'Copied!'; tone(1046, 0.15, 'triangle', 0.12); }, sel); } catch (e) { sel(); }
+};
+function awardXP(gain, lvEl, barEl, gainEl) {
+  const before = levelInfo(xp); xp += gain; store.set('sl_xp', xp); const after = levelInfo(xp);
+  if (gainEl) gainEl.textContent = '+' + fmt(gain) + ' XP';
+  lvEl.textContent = 'Lv ' + before.L; barEl.style.width = (before.r / before.need * 100) + '%';
+  setTimeout(() => { lvEl.textContent = 'Lv ' + after.L; barEl.style.width = (after.r / after.need * 100) + '%'; }, 300);
+  $('unlocks').textContent = '';
+  if (after.L > before.L) {
+    const got = [];
+    for (let L = before.L + 1; L <= after.L; L++) got.push(...unlocksAt(L));
+    setTimeout(() => { chord(523, 5, 0.09); flash('#ffc35a', 0.25); $('unlocks').textContent = 'Level ' + after.L + '! ' + (got.length ? 'Unlocked: ' + got.join(', ') : ''); toast('Level up! You are now level ' + after.L); }, 900);
+  }
+}
+function unlocksAt(L) {
+  const out = [];
+  for (const k in PARTS) for (const o of PARTS[k].o) if (o[2] === L) out.push(o[1] + ' ' + PARTS[k].t.toLowerCase());
+  const cnt = (arr, name) => { const n = arr.filter(a => a[1] === L).length; if (n) out.push(n + ' ' + name + (n > 1 ? 's' : '')); };
+  cnt(PAINTS, 'paint colour'); cnt(RIMS, 'rim colour'); cnt(GLOWS, 'underglow colour'); cnt(SMOKES, 'smoke colour');
+  if (L === CUSTOM_LV) out.push('custom paint mixer');
+  return out;
+}
+
+// ---------- ghost ----------
+function pickGhost() {
+  ghost = null;
+  const lead = boardRows.find(r => r.id !== uid && r.score > 0);
+  const mine = store.get('sl_ghost_' + DAY, null);
+  const use = f => Array.isArray(f) && f.length >= 3 && f.length <= 9000 && f.every(Number.isFinite);
+  if (lead && sb) {
+    sb.from('ghosts').select('frames').eq('day', DAY).eq('player_id', lead.id).maybeSingle().then(({ data }) => {
+      if (mode === 'daily' && data && use(data.frames)) { ghost = { f: data.frames, label: 'Leader' }; showGhost(0xff4a2b); }
+    }, () => {});
+  }
+  if (mine && use(mine.f)) { ghost = { f: mine.f, label: 'Your best' }; showGhost(0xffffff); }
+  else if (ghostCar) ghostCar.root.visible = false;
+}
+function showGhost(color) { if (ghostCar) scene.remove(ghostCar.root); ghostCar = makeCar(cfg, color); scene.add(ghostCar.root); }
+function ghostAt(time) {
+  const f = ghost.f, i = Math.floor(time * 10), n = f.length / 3 | 0;
+  if (i >= n - 1) return null;
+  const k = time * 10 - i, a = i * 3, b = a + 3;
+  let dh = f[b + 2] - f[a + 2];
+  return { x: lerp(f[a], f[b], k) / 100, z: lerp(f[a + 1], f[b + 1], k) / 100, h: (f[a + 2] + dh * k) / 1000 };
+}
+
+// ---------- online: leaderboard (Supabase) ----------
+const CFG = window.SL_CONFIG || {};
+let sb = null, uid = null, boardRows = [], boardState = 'loading', writing = Promise.resolve(), runId = null;
+const BAD = /(fuck|shit|cunt|nigg|fag|bitch|rape|nazi|hitler|porn|dick|cock|pussy|whore|slut|retard|kys)/i;
+const cleanNick = v => { const n = String(v || '').replace(/[^A-Za-z0-9 _.-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16); return n.length >= 3 && !BAD.test(n.replace(/[^a-z]/gi, '')) ? n : ''; };
+let nick = cleanNick(store.get('sl_nick', '')) || ('Driver' + (1000 + Math.random() * 9000 | 0));
+store.set('sl_nick', nick);
+$('nick').value = nick;
+$('nick').addEventListener('change', () => { const n = cleanNick($('nick').value); if (n) { nick = n; store.set('sl_nick', n); toast('Name saved'); } else { $('nick').value = nick; toast('Names need 3 to 16 letters or numbers'); } });
+function boardNote(text) { $('boardNote1').textContent = text; $('boardNote2').textContent = text; }
+function renderBoards() {
+  for (const id of ['board1', 'board2']) {
+    const ol = $(id); ol.textContent = '';
+    boardRows.slice(0, id === 'board1' ? 10 : 8).forEach((r, i) => {
+      const li = document.createElement('li'); if (r.id === uid) li.className = 'me';
+      const rank = document.createElement('span'); rank.textContent = '#' + (i + 1);
+      const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = /^#[0-9a-f]{6}$/i.test(r.color) ? r.color : '#888';
+      const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = (r.id === uid ? 'You · ' : '') + r.name + (r.level ? ' · Lv ' + r.level : '');
+      const md = document.createElement('span'); const m = medalOf(r.score); if (m >= 0) { md.className = 'medal m' + m; md.textContent = MEDALS[m].n; }
+      const sc = document.createElement('span'); sc.className = 'sc'; sc.textContent = fmt(r.score);
+      li.append(rank, dot, nm, md, sc); ol.append(li);
+    });
+  }
+  const mine = boardRows.findIndex(r => r.id === uid);
+  if (boardState === 'ok') {
+    if (!boardRows.length) boardNote('No scores yet today. Set the first one.');
+    else boardNote((boardRows.length >= 50 ? 'Top 50' : boardRows.length + ' driver' + (boardRows.length > 1 ? 's' : '')) + ' today.' + (mine >= 0 ? ' You are #' + (mine + 1) + '.' : ''));
+  }
+  $('rRank').textContent = mine >= 0 ? 'You are #' + (mine + 1) + ' today' : "Today's leaderboard";
+}
+async function loadBoard() {
+  if (!sb) return;
+  try {
+    const { data, error } = await sb.from('scores').select('player_id,nickname,score,color,level').eq('day', DAY).order('score', { ascending: false }).limit(50);
+    if (error) throw error;
+    boardRows = (data || []).map(v => ({ id: v.player_id, name: String(v.nickname || 'Driver'), score: clamp(+v.score || 0, 0, 5e6), color: String(v.color || ''), level: clamp(+v.level || 0, 0, 999) | 0 }));
+    boardState = 'ok'; renderBoards();
+  } catch (e) { if (boardState !== 'ok') { boardState = 'err'; boardNote("The leaderboard isn't available right now."); } }
+}
+function subscribeBoard() { loadBoard(); }
+async function serverStartRun() {
+  runId = null; if (!sb || !uid || !run) return;
+  try {
+    const { data, error } = await sb.rpc('start_run', { p_day: DAY });
+    if (error) return;
+    if (data && data.ranked === false) { run.ranked = false; toast("You've used today's three ranked runs. This one is practice."); }
+    else if (data) runId = data.run_id;
+  } catch (e) {}
+}
+function submitScore(final, m) {
+  if (!sb || !uid) { boardNote('Offline: your score is saved on this device.'); return; }
+  if (!runId) { boardNote("This run couldn't be verified, so it wasn't posted."); return; }
+  const id = runId; runId = null; const f = rec.slice(), J = lastShare ? lastShare.J.total : 0;
+  writing = writing.then(async () => {
+    try {
+      const { data, error } = await sb.rpc('submit_score', { p_run: id, p_score: final, p_judges: J, p_medal: m, p_color: cfg.paint, p_level: levelInfo(xp).L, p_nick: nick, p_ghost: f });
+      if (error) { boardNote("Your score wasn't posted: " + String(error.message || 'server error').slice(0, 120)); return; }
+      if (data && data.improved) toast("Score posted to today's board");
+      await loadBoard(); $('shareTxt').textContent = shareText();
+    } catch (e) { boardNote("Couldn't reach the leaderboard. Your score is saved on this device."); }
+  });
+}
+async function initOnline() {
+  if (!CFG.url || !CFG.anonKey || !window.supabase || !window.supabase.createClient) { boardState = 'none'; boardNote('Offline: scores save on this device only.'); return; }
+  try {
+    sb = window.supabase.createClient(CFG.url, CFG.anonKey, { auth: { persistSession: true, autoRefreshToken: true } });
+    const { data } = await sb.auth.getSession(); let session = data && data.session;
+    if (!session) { const res = await sb.auth.signInAnonymously(); session = res.data && res.data.session; }
+    uid = (session && session.user && session.user.id) || null;
+  } catch (e) {}
+  if (!uid) boardNote("Couldn't sign in to the leaderboard. Scores save on this device.");
+  loadBoard();
+  setInterval(() => { if (mode !== 'daily' && !document.hidden) loadBoard(); }, 30000);
+}
+
+// ---------- home + garage UI ----------
+function refreshHome() {
+  $('hMod').textContent = LAYOUT + ' · ' + MOD.name + ' · ' + PAL.name;
+  $('hModD').textContent = MOD.desc + ' ' + gates.length + ' gates, ' + ZONES.length + ' outer zones, ' + TIME_LIMIT + ' seconds.';
+  $('cTitle').textContent = "Course #" + dayNo() + ': ' + LAYOUT;
+  $('hMap').innerHTML = mapSVG();
+  $('hTargets').textContent = MEDALS.map(x => x.n + ' ' + Math.round(x.s / 1000) + 'k').join(' · ');
+  const left = RANKED - triesUsed();
+  const goTxt = left > 0 ? "Race today's course · " + left + ' ranked ' + (left > 1 ? 'tries' : 'try') + ' left' : "Practice today's course";
+  $('hGo').textContent = goTxt; $('rAgain').textContent = left > 0 ? 'Ranked run ' + (RANKED - left + 1) + ' of ' + RANKED : 'Practice again';
+  const li = levelInfo(xp); $('hLv').textContent = 'Lv ' + li.L; $('hXp').style.width = (li.r / li.need * 100) + '%';
+  const st = streak.last === DAY || streak.last === utcDay(-1) ? streak.n : 0;
+  $('hStreak').textContent = st ? st + '-day streak' : '';
+  const pb = store.get('sl_dbest_' + DAY, 0);
+  $('bTitle').textContent = "Today's leaderboard" + (pb ? ' · your best ' + fmt(pb) : '');
+}
+function renderGarage() {
+  const L = levelInfo(xp).L, b = $('gBody'); b.textContent = '';
+  const sec = title => { const s = document.createElement('div'); s.className = 'sec'; const h = document.createElement('h3'); h.textContent = title; const o = document.createElement('div'); o.className = 'opts'; s.append(h, o); b.append(s); return o; };
+  const swatches = (title, key, list, allowNone) => {
+    const o = sec(title);
+    if (allowNone) { const n = document.createElement('button'); n.textContent = 'Off'; n.className = cfg[key] ? '' : 'on'; n.onclick = () => set(key, ''); o.append(n); }
+    for (const [c, lv] of list) {
+      const s = document.createElement('button'); s.className = 'sw' + (cfg[key] === c ? ' on' : ''); s.style.background = c; s.setAttribute('aria-label', title + ' ' + c);
+      if (lv > L) { s.disabled = true; const sm = document.createElement('small'); sm.textContent = 'Lv' + lv; s.append(sm); }
+      s.onclick = () => set(key, c); o.append(s);
+    }
+    return o;
+  };
+  const set = (k, v) => { cfg[k] = v; rebuildCar(); renderGarage(); tone(700, 0.08, 'triangle', 0.1); };
+  const p = swatches('Paint', 'paint', PAINTS);
+  const ci = document.createElement('input'); ci.type = 'color'; ci.id = 'customPaint'; ci.value = cfg.paint; ci.setAttribute('aria-label', 'Custom paint');
+  if (L < CUSTOM_LV) { ci.disabled = true; ci.title = 'Custom paint unlocks at level ' + CUSTOM_LV; }
+  ci.oninput = () => { cfg.paint = ci.value; rebuildCar(); }; ci.onchange = () => renderGarage(); p.append(ci);
+  if (L < CUSTOM_LV) { const s = document.createElement('span'); s.className = 'lock'; s.textContent = 'Mixer at Lv ' + CUSTOM_LV; p.append(s); }
+  for (const k of ['finish', 'kit', 'wing', 'wheel']) {
+    const o = sec(PARTS[k].t);
+    for (const [id, name, lv] of PARTS[k].o) {
+      const btn = document.createElement('button'); btn.textContent = name; btn.className = cfg[k] === id ? 'on' : '';
+      if (lv > L) { btn.disabled = true; const s = document.createElement('span'); s.className = 'lock'; s.textContent = 'Lv ' + lv; btn.append(s); }
+      btn.onclick = () => set(k, id); o.append(btn);
+    }
+    if (k === 'wheel') swatches('Rim colour', 'rim', RIMS);
+  }
+  for (const k of ['stripe', 'roof']) {
+    const o = sec(PARTS[k].t);
+    for (const [id, name, lv] of PARTS[k].o) {
+      const btn = document.createElement('button'); btn.textContent = name; btn.className = cfg[k] === id ? 'on' : '';
+      if (lv > L) { btn.disabled = true; const s = document.createElement('span'); s.className = 'lock'; s.textContent = 'Lv ' + lv; btn.append(s); }
+      btn.onclick = () => set(k, id); o.append(btn);
+    }
+  }
+  swatches('Stripe colour', 'stripeC', [['#ffffff', 1], ['#1b1c1f', 1], ['#e63b2e', 2], ['#f2c230', 2], ['#2f6fd6', 3], ['#8ff0e6', 5]]);
+  swatches('Underglow', 'glow', GLOWS, true);
+  swatches('Tire smoke', 'smoke', SMOKES);
+  const st = sec('Stance');
+  for (const [k, label, min, max, stp] of [['height', 'Ride height', -0.12, 0.08, 0.01], ['camber', 'Camber', 0, 0.22, 0.01]]) {
+    const w = document.createElement('label'); w.style.cssText = 'display:block;width:100%;font-size:14px';
+    w.textContent = label;
+    const r = document.createElement('input'); r.type = 'range'; r.id = 'st-' + k; r.min = min; r.max = max; r.step = stp; r.value = cfg[k];
+    r.oninput = () => { cfg[k] = +r.value; rebuildCar(); };
+    w.append(r); st.append(w);
+  }
+  const nl = document.createElement('p'); nl.className = 'note';
+  const li = levelInfo(xp); nl.textContent = 'Level ' + li.L + ': ' + fmt(li.need - li.r) + ' XP to the next unlock. Earn XP from every daily run; personal bests and streaks earn more.';
+  b.append(nl);
+}
+$('bDaily').onclick = $('hGo').onclick = $('rAgain').onclick = startDaily;
+$('bFree').onclick = $('hFree').onclick = startFree;
+$('bGarage').onclick = $('hGarage').onclick = $('rGarage').onclick = openGarage;
+$('gDone').onclick = $('rHome').onclick = goHome;
+$('bCam').onclick = cycleCam; $('bMute').onclick = toggleMute;
+
+// ---------- loop ----------
+let last = performance.now(), acc = 0, uiTick = 0;
+const camPos = new THREE.Vector3(8, 4, -10), camLook = new THREE.Vector3();
+const zeroI = { thr: 0, brk: 0, st: 0, hb: 0 };
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const playing = mode === 'daily' || mode === 'free';
+  let I = playing ? inp() : zeroI;
+  if (mode === 'daily' && count > 0) {
+    count -= dt;
+    $('count').textContent = count > 0.5 ? String(Math.max(1, Math.ceil(count - 0.5))) : 'GO!';
+    if (Math.ceil(count - 0.5) !== Math.ceil(count - 0.5 + dt) && count > 0) tone(count > 0.6 ? 520 : 1040, 0.2, 'square', 0.15);
+    if (count <= 0) { $('count').textContent = ''; if (run && run.ranked && !run.counted) { run.counted = true; store.set('sl_tries_' + DAY, triesUsed() + 1); serverStartRun(); } }
+    I = zeroI; car.vx = car.vz = car.w = 0;
+  }
+  car.px = car.x; car.pz = car.z;
+  acc += dt; while (acc > 1 / 120) { step(1 / 120, I); acc -= 1 / 120; }
+
+  const slipDeg = Math.abs(car.slip) * 57.3;
+  const drifting = car.sp > 7 && slipDeg > 12 && slipDeg < 100;
+  const zn = zoneAt(car.x, car.z), inZone = !!zn;
+  if (playing && !(mode === 'daily' && count > 0)) {
+    if (drifting) {
+      driftT += dt; idle = 0;
+      const nm = Math.min(5, 1 + Math.floor(driftT / 2));
+      if (nm > mult) { mult = nm; popup('Multiplier x' + mult, '#ff4a2b'); tone(300 * Math.pow(1.25, mult), 0.25, 'sawtooth', 0.12); fovKick = 4; $('cpts').classList.add('bump'); setTimeout(() => $('cpts').classList.remove('bump'), 140); }
+      combo += dt * car.sp * Math.min(slipDeg, 70) * 0.9 * mult * (inZone ? 2 : 1);
+      const tsec = now / 1000, sg = Math.sign(car.slip);
+      if (lastSign && sg !== lastSign && tsec - lastDriftAt < 0.9 && car.sp > 9) {
+        const tp = Math.round(2500 * mult); combo += tp; pend.trans += tp; if (run) run.trans++;
+        popup('Transition +' + fmt(tp), '#ff8a3a'); tone(520, 0.12, 'sawtooth', 0.1); tone(780, 0.16, 'sawtooth', 0.1, 0.06); burst(car.x, car.z, '#ff8a3a', 18, 6);
+      }
+      lastSign = sg; lastDriftAt = tsec;
+      if (zn && !zn.hit && mode === 'daily') { zn.hit = true; popup('Outer zone · x2', '#ffc35a'); tone(990, 0.15, 'triangle', 0.12); }
+      if (ghostPos && mode === 'daily') {
+        const gd = Math.hypot(ghostPos.x - car.x, ghostPos.z - car.z);
+        if (gd < 8) { const tp = dt * 3500 * mult * (1 - gd / 8); combo += tp; pend.tandem += tp; if (!tandemOn) { tandemOn = true; popup('Chasing the ' + (ghost?.label === 'Leader' ? 'leader' : 'ghost') + '!', '#ff5fa2'); tone(660, 0.2, 'triangle', 0.12); } }
+        else tandemOn = false;
+      }
+      if (run && mode === 'daily' && count <= 0) { run.tDrift += dt; run.angSum += Math.min(slipDeg, 70) * dt; }
+      let ti = -1; TIERS.forEach((x, i) => { if (combo >= x.s) ti = i; });
+      if (ti > tierI) { tierI = ti; showTier(TIERS[ti]); chord(330 * Math.pow(1.12, ti), 3 + Math.min(2, ti >> 1)); flash(TIERS[ti].c, 0.15 + ti * 0.04); burst(car.x, car.z, TIERS[ti].c, 30 + ti * 10); }
+      // close calls
+      const tnow = now / 1000;
+      for (const L of [boxes, dBoxes]) for (const o of L) { const d = boxDist(o, car.x, car.z); if (d > R_CAR + 0.05 && d < 3.1 && (o.cd || 0) < tnow) { o.cd = tnow + 1.5; closeCall(); } }
+      for (const c of cones) { if (c.down) continue; const d = Math.hypot(c.x - car.x, c.z - car.z); if (d > 1.95 && d < 3.2 && c.cd < tnow) { c.cd = tnow + 3; closeCall(); } }
+    } else if (combo > 0) { idle += dt; if (idle > 1.4) bank(); }
+    if (mode === 'free' && combo > freeBest) freeBest = combo;
+  }
+  if (mode === 'daily' && count <= 0) {
+    t += dt; if (run) run.time += dt;
+    recT += dt; if (recT >= 0.1) { recT -= 0.1; if (rec.length < 9000) rec.push(Math.round(car.x * 100), Math.round(car.z * 100), Math.round(car.h * 1000)); }
+    const g = gates[nextGate];
+    if (g && segX({ x: car.px, z: car.pz }, { x: car.x, z: car.z }, g.a, g.b)) passGate(drifting, slipDeg);
+    if (mode === 'daily' && t >= TIME_LIMIT) { t = TIME_LIMIT; endDaily(false); }
+  }
+
+  // gates visuals
+  const pulse = 0.5 + 0.5 * Math.sin(now / 160);
+  gates.forEach((g, i) => {
+    const isNext = mode === 'daily' && i === nextGate;
+    g.g.visible = !(mode === 'daily' && g.done);
+    g.bm.emissiveIntensity = isNext ? 0.6 + pulse * 0.6 : 0;
+    g.cur.visible = isNext; g.cur.material.opacity = 0.1 + pulse * 0.12;
+  });
+  const ng = gates[nextGate];
+  arrow.visible = mode === 'daily' && !!ng && count <= 0;
+  if (arrow.visible) { arrow.position.set(car.x, 2.6 + Math.sin(now / 200) * 0.12, car.z); arrow.rotation.y = Math.atan2(ng.x - car.x, ng.z - car.z); }
+
+  // car visuals
+  const C = CAR;
+  C.root.position.set(car.x, 0, car.z); C.root.rotation.y = car.h;
+  car.roll = lerp(car.roll, clamp(-car.w * car.sp * 0.004, -0.09, 0.09), Math.min(1, dt * 6));
+  car.pitch = lerp(car.pitch, (I.brk ? 0.035 : 0) - (I.thr ? 0.02 : 0), Math.min(1, dt * 5));
+  C.body.rotation.set(car.pitch, 0, car.roll);
+  for (const wl of C.wheels) { if (wl.front) wl.pivot.rotation.y = -car.steer * 0.5 + (car.T < 0.6 ? car.slip * 0.6 : 0); wl.spin.rotation.x += car.vf * dt / 0.36; }
+  C.tail.emissiveIntensity = I.brk || I.hb ? 2.2 : 0.4;
+  if (ghostCar) {
+    const show = mode === 'daily' && ghost && count <= 0;
+    const gp = show ? ghostAt(t) : null;
+    ghostCar.root.visible = !!gp; ghostPos = gp;
+    if (gp) { ghostCar.root.position.set(gp.x, 0, gp.z); ghostCar.root.rotation.y = gp.h; }
+  }
+
+  const sliding = playing && (drifting || (I.hb && car.sp > 4));
+  const cs = Math.cos(car.h), sn = Math.sin(car.h);
+  for (let i = 0; i < 2; i++) {
+    const wl = C.wheels[2 + i], wx = car.x + wl.x * cs + wl.z * sn, wz = car.z - wl.x * sn + wl.z * cs, p = { x: wx, z: wz };
+    if (sliding) {
+      if (lastMark[i] && Math.hypot(wx - lastMark[i].x, wz - lastMark[i].z) > 0.35) { addSeg(lastMark[i], p, 0.15); lastMark[i] = p; }
+      else if (!lastMark[i]) lastMark[i] = p;
+      if (Math.random() < 0.55 + slipDeg / 120) emit(smoke, wx + (Math.random() - .5) * .4, 0.35, wz + (Math.random() - .5) * .4, car.vx * 0.25 + (Math.random() - .5) * 1.2, 0.6 + Math.random() * 0.8, car.vz * 0.25 + (Math.random() - .5) * 1.2, 1.4 + Math.random() * 1.2, 0.22 + Math.min(1, slipDeg / 50) * 0.28, 5, cfg.smoke);
+    } else lastMark[i] = null;
+  }
+  tickPool(smoke, dt); tickPool(sparks, dt);
+  for (const c of cones) {
+    if (c.down && (c.y > 0 || c.vy > 0 || Math.abs(c.vx) + Math.abs(c.vz) > 0.05)) {
+      c.vy -= 18 * dt; c.x += c.vx * dt; c.z += c.vz * dt; c.y += c.vy * dt;
+      if (c.y < 0) { c.y = 0; c.vy = Math.abs(c.vy) > 2 ? -c.vy * 0.3 : 0; c.vx *= 0.6; c.vz *= 0.6; }
+      if (c.y > 0) { c.g.rotation.x += c.sp * dt; c.g.rotation.z += c.sp * 0.7 * dt; }
+      if (c.y === 0 && c.vy === 0) { c.g.rotation.x = Math.PI / 2; c.vx *= 0.9; c.vz *= 0.9; }
+    }
+    c.g.position.set(c.x, c.y + (c.down && c.y === 0 ? 0.25 : 0), c.z);
+  }
+
+  // camera
+  if (playing) {
+    const K = CAMS[camMode];
+    const vdir = car.sp > 4 ? Math.atan2(car.vx, car.vz) : car.h;
+    let dh = vdir - car.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+    const ch = car.h + dh * 0.55;
+    camPos.lerp(new THREE.Vector3(car.x - Math.sin(ch) * K.d, K.h, car.z - Math.cos(ch) * K.d), Math.min(1, dt * (camMode === 2 ? 4 : 5)));
+    camLook.set(car.x + Math.sin(ch) * K.look * 3, 0.9, car.z + Math.cos(ch) * K.look * 3);
+  } else {
+    if (drag == null) orbitA += dt * 0.25;
+    const r = mode === 'garage' ? 6.5 : 8;
+    const off = mode === 'garage' && innerWidth > 700 ? 1.6 : 0;
+    camPos.lerp(new THREE.Vector3(car.x + Math.sin(orbitA) * r, mode === 'garage' ? 2.1 : 2.6, car.z + Math.cos(orbitA) * r), Math.min(1, dt * 3));
+    camLook.set(car.x + Math.cos(orbitA) * off, 0.7, car.z - Math.sin(orbitA) * off);
+  }
+  camera.position.copy(camPos);
+  if (shake > 0) { camera.position.x += (Math.random() - .5) * shake; camera.position.y += (Math.random() - .5) * shake; shake = Math.max(0, shake - dt * 2.5); }
+  camera.lookAt(camLook);
+  fovKick = Math.max(0, fovKick - dt * 10);
+  camera.fov = lerp(camera.fov, (playing ? 62 + Math.min(14, car.sp * 0.3) : 50) + fovKick, Math.min(1, dt * 4)); camera.updateProjectionMatrix();
+  sunL.position.set(car.x - 40, 50, car.z + 50); sunL.target.position.set(car.x, 0, car.z);
+
+  if (actx && engGain) {
+    const s = Math.abs(car.vf), gear = Math.min(5, Math.floor(s / 11)), rpm = (s - gear * 11) / 11 + (car.T < 0.5 && I.thr ? 0.5 : 0);
+    const f = 55 + gear * 6 + clamp(rpm, 0, 1.3) * 85, at = actx.currentTime;
+    eng.frequency.setTargetAtTime(f, at, 0.05); eng2.frequency.setTargetAtTime(f * 0.5, at, 0.05);
+    engGain.gain.setTargetAtTime(playing ? 0.06 + (I.thr ? 0.07 : 0) : 0.015, at, 0.1);
+    sqGain.gain.setTargetAtTime(sliding ? Math.min(0.12, slipDeg / 350 + 0.03) : 0, at, 0.05);
+    sqFilt.frequency.setTargetAtTime(1300 + car.sp * 15, at, 0.1);
+  }
+
+  flashA = Math.max(0, flashA - dt * 1.8); $('flash').style.opacity = flashA;
+  if (++uiTick % 3 === 0) {
+    $('hud').style.display = playing ? '' : 'none';
+    $('score').textContent = fmt(score);
+    if (mode === 'daily') { $('time').textContent = Math.max(0, TIME_LIMIT - t).toFixed(1); $('gateLbl').textContent = 'Gate ' + Math.min(nextGate + 1, gates.length) + ' / ' + gates.length + ' · ' + (run?.ranked ? 'Ranked ' + run.tryNo + '/' + RANKED : 'Practice') + (ghost && ghostCar?.root.visible ? ' · vs ' + ghost.label : ''); }
+    else if (mode === 'free') { $('time').textContent = fmt(freeBest); $('gateLbl').textContent = ''; }
+    $('spd').textContent = Math.round(car.sp * 3.6);
+    const ad = car.sp > 3 ? slipDeg : 0;
+    $('ang').textContent = Math.round(ad) + '°'; $('barI').style.width = clamp(ad / 70 * 100, 0, 100) + '%';
+    $('combo').style.opacity = combo > 0 ? 1 : 0; $('cpts').textContent = fmt(combo);
+    $('cmul').textContent = 'x' + mult; $('czone').hidden = !(inZone && drifting);
+    $('mini').style.display = mode === 'daily' ? '' : 'none';
+    if (mode === 'daily') drawMini();
+    const tierC = tierI >= 0 ? TIERS[tierI].c : '#ff4a2b';
+    $('glow').style.boxShadow = combo > 0 ? `inset 0 0 ${40 + mult * 25}px ${mult * 6}px ${tierC}55` : 'none';
+    if (mode === 'menu' && uiTick % 60 === 0) {
+      const ms = Date.parse(utcDay(1) + 'T00:00:00Z') - Date.now(), hh = Math.floor(ms / 36e5), mm = Math.floor(ms / 6e4) % 60;
+      $('hReset').textContent = 'New course in ' + hh + 'h ' + mm + 'm';
+      if (DAY !== utcDay()) { setupDay(); subscribeBoard(); toast("Today's new course is live"); }
+    }
+  }
+  renderer.render(scene, camera);
+}
+const miniC = $('mini').getContext('2d');
+function drawMini() {
+  const c = miniC, S = 240; c.clearRect(0, 0, S, S);
+  c.lineWidth = 3; c.strokeStyle = 'rgba(255,255,255,.35)'; c.setLineDash([6, 6]); c.beginPath();
+  [SPAWN, ...COURSE].forEach((p, i) => { const [x, y] = toMap(p.x, p.z, S); i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke(); c.setLineDash([]);
+  for (const zn of ZONES) { const [x, y] = toMap(zn.x, zn.z, S); c.fillStyle = zn.hit ? 'rgba(255,195,90,.25)' : 'rgba(255,195,90,.7)'; c.fillRect(x - 5, y - 5, 10, 10); }
+  gates.forEach((g, i) => { if (g.done) return; const [x, y] = toMap(g.x, g.z, S); c.fillStyle = i === nextGate ? '#ff4a2b' : 'rgba(255,255,255,.7)'; c.beginPath(); c.arc(x, y, i === nextGate ? 8 : 5, 0, 7); c.fill(); });
+  if (ghostPos && ghostCar?.root.visible) { const [x, y] = toMap(ghostPos.x, ghostPos.z, S); c.fillStyle = '#ff5fa2'; c.beginPath(); c.arc(x, y, 5, 0, 7); c.fill(); }
+  const [x, y] = toMap(car.x, car.z, S); c.save(); c.translate(x, y); c.rotate(-car.h); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(0, -11); c.lineTo(7, 8); c.lineTo(-7, 8); c.closePath(); c.fill(); c.restore();
+}
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+
+function boot(d) {
+  if (d && d.cfg && typeof d.cfg === 'object') cfg = Object.assign({}, DEF, d.cfg);
+  if (d && +d.xp > xp) xp = +d.xp;
+  setupDay(); rebuildCar(); goHome();
+  const ms = Date.parse(utcDay(1) + 'T00:00:00Z') - Date.now(); $('hReset').textContent = 'New course in ' + Math.floor(ms / 36e5) + 'h ' + (Math.floor(ms / 6e4) % 60) + 'm';
+  requestAnimationFrame(frame);
+  initOnline();
+}
+boot({});
+}
+</script>
+</body>
+</html>
