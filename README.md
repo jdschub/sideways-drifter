@@ -45,3 +45,17 @@ To remove a bad name: **Table Editor → scores**, find the row and delete it.
 - **Fast** (default on phones): the sky is rendered once, 1024 shadows, 1x resolution, less smoke.
 - If a run drops under about 40 fps on High, the game switches to Fast by itself once.
 - For recording videos, add `?gfx=high` to the address to lock High graphics.
+
+## Driving physics
+
+The car uses a four-wheel tyre model: each tyre has a simplified Pacejka "magic formula" curve on combined slip, with weight transfer, an engine torque curve, a six-speed gearbox (automatic, or manual with Q / E), a limited-slip rear differential and a handbrake that locks the rear wheels. It runs at 120 Hz with four sub-steps.
+
+Every tunable number is in the `PHYS` object near the top of the physics section in `docs/index.html` (grip, power curve, gear ratios, brakes, steering, assists).
+
+Players pick an assist level in the menu:
+
+- **Full:** the drift assist holds the slide angle. Steer into the slide for more angle, centre the wheel to hold it, counter-steer or lift to straighten. Counter-steer assist and speed-sensitive steering are on.
+- **Low:** half as much help.
+- **Off:** raw tyre physics.
+
+Traction control only works below about 40 km/h, so the car can't spin from a standing start, but you can still start a slide on purpose.

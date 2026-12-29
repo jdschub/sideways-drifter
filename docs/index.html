@@ -44,7 +44,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 #angle{position:absolute;left:16px;bottom:16px}
 #bar{width:160px;height:8px;background:rgba(255,255,255,.25);border-radius:4px;margin-top:6px;overflow:hidden}
 #bar i{display:block;height:100%;width:0;background:var(--accent)}
-#gauge{position:absolute;right:16px;bottom:16px;text-align:right}#gauge .big{font-size:48px}
+#gauge{position:absolute;right:16px;bottom:16px;text-align:right}#gauge .big{font-size:48px}#gauge b{color:#ffd23f;font-size:15px}#rpm{width:130px;height:6px;border-radius:3px;background:rgba(255,255,255,.18);margin:5px 0 0 auto;overflow:hidden}#rpm i{display:block;height:100%;width:0;background:linear-gradient(90deg,#7ef0a0,#ffd23f 70%,#ff4a3d)}
 #menu{position:fixed;top:10px;left:10px;right:10px;display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;z-index:6}
 #menu button{backdrop-filter:blur(6px);min-height:40px}
 .ov{position:fixed;inset:0;display:none;place-items:center;background:linear-gradient(180deg,rgba(40,20,8,.1),rgba(30,14,6,.72));z-index:5;padding:64px 16px 16px;overflow:auto;touch-action:pan-y}
@@ -124,7 +124,7 @@ input[type=color]{width:44px;height:40px;border:0;background:none;padding:0;curs
   <div id="pops"></div>
   <div id="count"></div>
   <div id="angle"><div class="lbl">Drift angle</div><div class="big" id="ang">0°</div><div id="bar"><i id="barI"></i></div></div>
-  <div id="gauge"><div class="big" id="spd">0</div><div class="lbl">km/h</div></div>
+  <div id="gauge"><div class="big" id="spd">0</div><div class="lbl">km/h · <b id="gearL">1</b></div><div id="rpm"><i id="rpmI"></i></div></div>
 </div>
 <div id="menu">
   <button id="bDaily">Daily course</button>
@@ -133,6 +133,8 @@ input[type=color]{width:44px;height:40px;border:0;background:none;padding:0;curs
   <button id="bCam" title="Camera (C)">Cam</button>
   <button id="bMute" title="Sound (M)">Sound on</button>
   <button id="bGfx" title="Graphics quality">Graphics: High</button>
+  <button id="bAssist" title="Driving assists">Assists: Full</button>
+  <button id="bGear" title="Gearbox (Q / E shift)">Gears: Auto</button>
 </div>
 
 <div class="ov on" id="home">
@@ -152,6 +154,7 @@ input[type=color]{width:44px;height:40px;border:0;background:none;padding:0;curs
           <span><b>A</b> <b>D</b></span><span>Steer, countersteer to hold a slide</span>
           <span><b>S</b> <b>↓</b></span><span>Brake, reverse</span>
           <span><b>Space</b></span><span>Handbrake to kick the rear out</span>
+          <span><b>Q</b> <b>E</b></span><span>Shift down, up (manual gears)</span>
           <span><b>C</b> <b>R</b> <b>M</b></span><span>Camera, restart, sound</span>
         </div>
         <p class="note">Scored like a real drift competition. Line: drift through each gate close to the yellow inner clipping post, and swing through the yellow outer zones before the turns (double points inside). Angle: hold a big slide. Style: stay sideways, link left-to-right transitions, never crash. Points build with speed and angle, the multiplier climbs to x5 while you hold a drift, and close calls, drifting close to a ghost and overtaking ghosts add more. Hitting anything wipes the combo.</p>
@@ -980,6 +983,7 @@ addEventListener('keydown', e => {
   if (k === ' ' || k.startsWith('arrow')) e.preventDefault();
   if (e.repeat) return;
   if (k === 'c') cycleCam(); if (k === 'r' && (mode === 'free' || mode === 'daily')) { if (mode === 'daily') startDaily(); else resetCar(); } if (k === 'm') toggleMute();
+  if (k === 'e' || k === 'q') { if (!car.manual) setGearbox(true); shift(k === 'e' ? 1 : -1); }
 });
 addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
@@ -1040,7 +1044,7 @@ let mode = 'menu', t = 0, count = 0, score = 0, combo = 0, mult = 1, driftT = 0,
 let run = null, rec = [], recT = 0, freeBest = 0, ghostPos = null, pend = { close: 0, trans: 0, tandem: 0 }, lastSign = 0, lastDriftAt = -9, tandemOn = false, lastShare = null;
 const CAMS = [{ d: 8.5, h: 3.3, look: 1.2 }, { d: 15, h: 7, look: 0.5 }, { d: 0.01, h: 42, look: 0 }];
 function cycleCam() { camMode = (camMode + 1) % CAMS.length; }
-function resetCar() { Object.assign(car, { x: SPAWN.x, z: SPAWN.z, h: SPAWN.h, vx: 0, vz: 0, w: 0, T: 1, px: SPAWN.x, pz: SPAWN.z }); lastMark[0] = lastMark[1] = null; dropCombo(false); }
+function resetCar() { Object.assign(car, { x: SPAWN.x, z: SPAWN.z, h: SPAWN.h, vx: 0, vz: 0, w: 0, T: 1, px: SPAWN.x, pz: SPAWN.z }); initDrivetrain(); lastMark[0] = lastMark[1] = null; dropCombo(false); }
 function bank() {
   if (combo < 1) return;
   const pts = Math.round(combo); score += pts;
@@ -1093,35 +1097,145 @@ function collide() {
     }
   }
 }
+// ---------- physics: four-wheel tyre model ----------
+// Every tunable number lives here. Units: metres, seconds, kilograms, newtons, radians.
+const PHYS = {
+  mass: 1250, yawInertia: 1900, cgHeight: 0.48,
+  axleFront: 1.35, axleRear: 1.35, halfTrack: 0.8, frontWeight: 0.52,
+  wheelRadius: 0.33, wheelInertia: 1.1, engineInertia: 0.22,
+  // tyres: a Pacejka-style "magic formula" on combined, normalised slip
+  mu: 1.25, gripFront: 1.0, gripRear: 1.06,
+  peakSlipAngle: 0.15, peakSlipRatio: 0.13, shapeC: 1.62,
+  lowSpeedLat: 3,                       // m/s floor for slip-angle maths (keeps parking stable)
+  // engine and gearbox
+  idleRpm: 1000, redline: 7600, limiterCut: 7650,
+  torque: [[1000, 230], [2500, 340], [4500, 425], [6000, 440], [7000, 400], [7700, 330]],
+  gears: [2.9, 2.0, 1.5, 1.2, 1.0, 0.84], reverse: 3.0, finalDrive: 3.6, efficiency: 0.86,
+  upshiftRpm: 7100, downshiftRpm: 3300, shiftTime: 0.16, engineBrake: 45,
+  lsdPreload: 90, lsdLock: 0.6,         // limited-slip rear diff: torque bias between the rear wheels
+  brakeTorque: 3600, brakeBias: 0.66, handbrakeTorque: 3800,
+  drag: 0.42, rollResist: 13,
+  // steering and assists
+  maxSteer: 0.72, steerRate: 3.2, steerReturn: 4.5, speedSteerFalloff: 0.075,
+  steeringAssist: true, counterSteerAssist: 0.65, launchControl: true, tractionSpeed: 11, // traction control below this speed (m/s) unless already sliding
+  driftAssist: 1, driftMaxAngle: 0.9, yawDamping: 0.35, driftSustain: 4.5, // m/s² of push along the slide while on throttle // driftAssist 0 = no help holding a slide, 1 = full
+};
+const WHEELS = [{ b: PHYS.axleFront, a: -PHYS.halfTrack, front: 1 }, { b: PHYS.axleFront, a: PHYS.halfTrack, front: 1 }, { b: -PHYS.axleRear, a: -PHYS.halfTrack, front: 0 }, { b: -PHYS.axleRear, a: PHYS.halfTrack, front: 0 }];
+const MF_B = Math.tan(Math.PI / 2 / PHYS.shapeC);
+function magic(s) { return Math.sin(PHYS.shapeC * Math.atan(MF_B * s)); }       // peaks at s = 1, falls off past it
+function engineTorque(rpm) { const T = PHYS.torque; if (rpm <= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (rpm <= T[i][0]) { const [r0, t0] = T[i - 1], [r1, t1] = T[i]; return t0 + (t1 - t0) * (rpm - r0) / (r1 - r0); } return T[T.length - 1][1]; }
+function initDrivetrain() { Object.assign(car, { om: [0, 0, 0, 0], vhPrev: null, gear: 1, rpm: PHYS.idleRpm, shiftT: 0, delta: 0, axl: 0, ayl: 0, manual: car.manual || false, wslip: [0, 0, 0, 0] }); }
+function shift(d) { if (car.shiftT > 0) return; const g = car.gear + d; if (g < -1 || g > PHYS.gears.length || g === 0) return; car.gear = g; car.shiftT = PHYS.shiftTime; }
+function gearRatio() { return car.gear === -1 ? -PHYS.reverse : PHYS.gears[car.gear - 1]; }
 function step(dt, I) {
-  const G = MOD.grip || 1;
-  const fx = Math.sin(car.h), fz = Math.cos(car.h), rx = -Math.cos(car.h), rz = Math.sin(car.h);
-  let vf = car.vx * fx + car.vz * fz, vr = car.vx * rx + car.vz * rz;
-  const sp = Math.hypot(vf, vr);
-  car.steer = lerp(car.steer, I.st, Math.min(1, dt * (I.st ? 7 : 9)));
-  const slipA = Math.abs(Math.atan2(vr, Math.max(0.5, Math.abs(vf))));
-  if (I.hb && sp > 3) car.T -= dt * 4.5;
-  else if (I.thr && Math.abs(car.steer) > 0.55 && sp > 14 * G) car.T -= dt * 1.1 * Math.abs(car.steer) / G;
-  else car.T += dt * (slipA < 0.12 ? 2.6 : I.thr ? 0.28 : 0.9) * G;
-  car.T = clamp(car.T, 0, 1);
-  vr *= Math.exp(-lerp(1.0 * G, 10 * G, car.T * car.T) * dt);
-  if (I.thr) vf += 26 * (1 - clamp(vf / 50, 0, 1)) * dt * (vf < 0 ? 2 : 1);
-  if (I.brk) vf += (vf > 0.5 ? -32 : -12 * (vf > -11 ? 1 : 0)) * dt;
-  if (I.hb) vf -= Math.sign(vf) * 7 * dt;
-  vf -= vf * 0.12 * dt + (I.thr ? 0 : Math.sign(vf) * Math.min(Math.abs(vf), 1.6 * dt));
-  const dirSign = vf < -0.5 ? -1 : 1;
-  let target = -car.steer * 2.5 * clamp(Math.abs(vf) / 9, 0, 1) * dirSign;
-  if (car.T > 0.6) target /= 1 + sp * 0.022; else target *= 1.2;
-  car.w += (target - car.w) * Math.min(1, dt * (car.T > 0.5 ? 10 : 3.2));
-  if (I.hb && sp > 4) car.w += -car.steer * dt * 4;
-  if (I.thr && car.T < 0.5 && sp > 6) car.w += Math.sign(car.w) * dt * 0.6;
-  car.h += car.w * dt;
-  car.vx = fx * vf + rx * vr; car.vz = fz * vf + rz * vr;
-  car.x += car.vx * dt; car.z += car.vz * dt;
+  const SUB = 4, h = dt / SUB;
+  for (let k = 0; k < SUB; k++) physStep(h, I);
   collide();
   const fx2 = Math.sin(car.h), fz2 = Math.cos(car.h);
   car.vf = car.vx * fx2 + car.vz * fz2; car.sp = Math.hypot(car.vx, car.vz);
   car.slip = car.sp > 2 ? Math.atan2(car.vx * -Math.cos(car.h) + car.vz * Math.sin(car.h), car.vf) : 0;
+}
+function physStep(dt, I) {
+  const P = PHYS, G = (typeof MOD !== 'undefined' && MOD.grip) || 1, m = P.mass, g = 9.81;
+  if (!car.om) initDrivetrain();
+  const fx = Math.sin(car.h), fz = Math.cos(car.h), rx = -Math.cos(car.h), rz = Math.sin(car.h);
+  const vf = car.vx * fx + car.vz * fz, vr = car.vx * rx + car.vz * rz, sp = Math.hypot(vf, vr);
+  // ---- gearbox (automatic unless the player shifted by hand) ----
+  if (car.shiftT > 0) car.shiftT -= dt;
+  let thr = I.thr, brk = I.brk;
+  if (car.gear === -1) { thr = I.brk; brk = I.thr; }
+  if (!car.manual) {
+    if (car.gear === -1 && (I.thr || vf > 0.5)) { if (vf > -0.5) { car.gear = 1; car.shiftT = P.shiftTime; } }
+    else if (car.gear >= 1 && I.brk && !I.thr && vf < 0.6) { car.gear = -1; car.shiftT = P.shiftTime; }
+    else if (car.gear >= 1 && car.shiftT <= 0) {
+      const groundRpm = Math.abs(vf) / P.wheelRadius * gearRatio() * P.finalDrive * 9.549;
+      if ((groundRpm > P.upshiftRpm || (car.rpm > P.limiterCut - 100 && groundRpm > P.downshiftRpm * 1.15)) && car.gear < P.gears.length) shift(1);
+      else if (groundRpm < P.downshiftRpm && car.gear > 1 && Math.max(car.wslip[2], car.wslip[3]) < 1.5) shift(-1);
+    }
+  }
+  const ratio = gearRatio() * P.finalDrive;
+  // ---- engine: rpm follows the driven (rear) wheels ----
+  const rearOm = (car.om[2] + car.om[3]) / 2;
+  car.rpm = clamp(Math.abs(rearOm * ratio) * 9.549, P.idleRpm, P.limiterCut + 200);
+  let Te = 0;
+  if (car.shiftT <= 0) {
+    if (thr && car.rpm < P.limiterCut) Te = engineTorque(car.rpm) * thr;
+    else if (!thr) Te = -P.engineBrake * (car.rpm > P.idleRpm + 200 ? 1 : 0);
+  }
+  let Tdrive = Te * ratio * P.efficiency;                           // at the rear axle
+  const bs0 = Math.abs(Math.atan2(vr, Math.max(1, Math.abs(vf))));
+  if (P.launchControl && sp < P.tractionSpeed && !I.hb && bs0 < 0.22 && Tdrive > 0) Tdrive = Math.min(Tdrive, (1 - P.frontWeight) * m * g * P.mu * G * P.gripRear * P.wheelRadius * (0.95 - 0.45 * Math.abs(car.steer)));
+  const Ieff = P.wheelInertia + P.engineInertia * ratio * ratio / 2;  // engine inertia shared by the rear wheels
+  // ---- steering: rate-limited, speed-sensitive, with counter-steer assist ----
+  const maxS = P.maxSteer / (P.steeringAssist ? 1 + sp * P.speedSteerFalloff : 1);
+  let want = I.st * maxS;
+  const beta = sp > 3 ? Math.atan2(vr - P.axleFront * car.w, Math.max(1, Math.abs(vf))) : 0;   // slip direction at the front axle
+  if (P.counterSteerAssist > 0 && vf > 3) { const drift = clamp((Math.abs(beta) - 0.06) / 0.25, 0, 1); want = clamp(want + beta * P.counterSteerAssist * drift, -P.maxSteer, P.maxSteer); }
+  const rate = (Math.abs(want) < Math.abs(car.delta) ? P.steerReturn : P.steerRate) * dt;
+  car.delta += clamp(want - car.delta, -rate, rate);
+  car.steer = car.delta / P.maxSteer;
+  // ---- vertical load with weight transfer ----
+  const L = P.axleFront + P.axleRear, base = m * g;
+  const dLong = m * car.axl * P.cgHeight / L, dLat = m * car.ayl * P.cgHeight / (2 * P.halfTrack);
+  // ---- tyres ----
+  const om2 = car.om[2], om3 = car.om[3];
+  let Ff = -P.drag * vf * Math.abs(vf) - P.rollResist * vf, Fr = -P.drag * vr * Math.abs(vr), Tz = 0;
+  for (let i = 0; i < 4; i++) {
+    const W = WHEELS[i], front = W.front;
+    let Fz = base * (front ? P.frontWeight : 1 - P.frontWeight) / 2 + (front ? -dLong : dLong) / 2 + (W.a > 0 ? -dLat : dLat) / 2;
+    Fz = Math.max(60, Fz);
+    const d = front ? car.delta : 0, cd = Math.cos(d), sd = Math.sin(d);
+    const vfw = vf + W.a * car.w, vrw = vr - W.b * car.w;               // contact-patch velocity in the car frame
+    const vl = vfw * cd + vrw * sd, vt = -vfw * sd + vrw * cd;           // ... in the wheel frame
+    const mu = P.mu * G * (front ? P.gripFront : P.gripRear) * Fz;
+    // wheel spin: drive, brakes, handbrake
+    let om = car.om[i];
+    let T = 0;
+    if (!front) {
+      T = Tdrive / 2;
+      const other = i === 2 ? om3 : om2, cap = P.lsdPreload + P.lsdLock * Math.abs(Tdrive) / 2;
+      T += clamp((other - om) * 400, -cap, cap);                        // LSD pushes the two rear wheels toward the same speed
+    }
+    om += T / Ieff * (front ? P.wheelInertia / Ieff : 1) * dt;
+    let bT = brk * P.brakeTorque * (front ? P.brakeBias : 1 - P.brakeBias) / 2;
+    if (!front && I.hb) bT += P.handbrakeTorque / 2;
+    if (bT > 0) { const dOm = bT / (front ? P.wheelInertia : Ieff) * dt; om = Math.abs(om) <= dOm ? 0 : om - Math.sign(om) * dOm; }
+    const sr = (om * P.wheelRadius - vl) / Math.max(Math.abs(vl), 4);   // slip ratio
+    const sa = Math.atan2(vt, Math.max(Math.abs(vl), P.lowSpeedLat)); // slip angle
+    const nk = sr / P.peakSlipRatio, na = sa / P.peakSlipAngle, s = Math.hypot(nk, na);
+    let Fx = 0, Fy = 0;
+    if (s > 1e-5) { const F = mu * magic(s); Fx = F * nk / s; Fy = -F * na / s; }
+    if (sp < 2) Fy -= vt * Fz * 0.15 * (1 - sp / 2);                   // extra damping when nearly parked
+    // tyre force spins the wheel back toward rolling speed, without overshooting
+    const target = vl / P.wheelRadius, dTy = -Fx * P.wheelRadius / (front ? P.wheelInertia : Ieff) * dt;
+    if ((om - target) * (om + dTy - target) <= 0) om = target; else om += dTy;
+    if (!front && I.hb) om = Math.abs(om) < 1 ? 0 : om;
+    car.om[i] = om; car.wslip[i] = s;
+    const fL = Fx * cd - Fy * sd, fR = Fx * sd + Fy * cd;
+    Ff += fL; Fr += fR; Tz += W.a * fL - W.b * fR;
+  }
+  // ---- integrate the body ----
+  const ax = Ff / m, ay = Fr / m;
+  car.axl += (ax - car.axl) * Math.min(1, dt * 12); car.ayl += (ay - car.ayl) * Math.min(1, dt * 12);
+  // drift assist: steers the slide angle. Into the slide = more angle, neutral = hold, counter-steer = straighten.
+  const bs = Math.atan2(vr, Math.max(1, Math.abs(vf))), vh = Math.atan2(car.vx, car.vz);
+  let wv = car.vhPrev == null ? 0 : Math.atan2(Math.sin(vh - car.vhPrev), Math.cos(vh - car.vhPrev)) / dt; car.vhPrev = vh;
+  if (sp < 3) wv = 0;
+  if (P.driftAssist > 0 && sp > 5 && vf > 0) {
+    const side = Math.sign(bs), into = -side * I.st;
+    let target = P.driftMaxAngle * clamp(0.52 + 0.4 * into, 0.08, 1) * (thr ? 1 : 0.3 + 0.4 * Math.max(0, into));
+    if (!thr && !I.hb) target = Math.min(target, Math.abs(bs));    // off throttle the assist only holds or reduces a slide
+    const wDes = wv + 3.2 * (side * target - bs);
+    const blend = clamp((Math.abs(bs) - 0.1) / 0.2, 0, 1) * Math.min(1, (sp - 5) / 6);
+    Tz += (wDes - car.w) * 9 * P.yawInertia * P.driftAssist * blend;
+    if (thr) { const push = P.driftSustain * thr * blend * P.driftAssist * clamp(1 - sp / 38, 0, 1) * m; Ff += push * vf / sp; Fr += push * vr / sp; }
+  }
+  Tz -= car.w * P.yawDamping * P.yawInertia;
+  car.w += Tz / P.yawInertia * dt;
+  car.w *= 1 - Math.min(1, dt * (sp < 1 ? 6 : 0.15));
+  car.vx += (fx * ax + rx * ay) * dt; car.vz += (fz * ax + rz * ay) * dt;
+  car.h += car.w * dt; car.x += car.vx * dt; car.z += car.vz * dt;
+  car.T = clamp(1 - (Math.max(car.wslip[2], car.wslip[3]) - 1) / 2.5, 0, 1);
 }
 function segX(p1, p2, a, b) {
   const d = (p2.x - p1.x) * (b.z - a.z) - (p2.z - p1.z) * (b.x - a.x); if (Math.abs(d) < 1e-9) return false;
@@ -1451,6 +1565,13 @@ $('bFree').onclick = $('hFree').onclick = startFree;
 $('bGarage').onclick = $('hGarage').onclick = $('rGarage').onclick = openGarage;
 $('gDone').onclick = $('rHome').onclick = goHome;
 $('bCam').onclick = cycleCam; $('bMute').onclick = toggleMute;
+const ASSISTS = { full: { d: 1, c: 0.65, s: true, n: 'Full' }, low: { d: 0.45, c: 0.3, s: true, n: 'Low' }, off: { d: 0, c: 0, s: false, n: 'Off' } };
+let assistLvl = store.get('sl_assist', 'full'); if (!ASSISTS[assistLvl]) assistLvl = 'full';
+function applyAssist() { const A = ASSISTS[assistLvl]; PHYS.driftAssist = A.d; PHYS.counterSteerAssist = A.c; PHYS.steeringAssist = A.s; $('bAssist').textContent = 'Assists: ' + A.n; }
+function setGearbox(man) { car.manual = man; store.set('sl_gear', man ? 'manual' : 'auto'); $('bGear').textContent = 'Gears: ' + (man ? 'Manual' : 'Auto'); }
+$('bAssist').onclick = () => { assistLvl = { full: 'low', low: 'off', off: 'full' }[assistLvl]; store.set('sl_assist', assistLvl); applyAssist(); toast({ full: 'Full assists: the car helps hold the slide', low: 'Low assists: you do more of the work', off: 'Assists off: raw tyre physics' }[assistLvl]); };
+$('bGear').onclick = () => { setGearbox(!car.manual); if (!car.manual && car.gear < 1) car.gear = 1; toast(car.manual ? 'Manual gears: E up, Q down' : 'Automatic gears'); };
+applyAssist(); setGearbox(store.get('sl_gear', 'auto') === 'manual'); initDrivetrain();
 $('bGfx').onclick = () => { GQ = GQ === 'high' ? 'fast' : 'high'; store.set('sl_gfx', GQ); fpsDowned = true; applyQuality(); smokeRate = QUAL().smoke; toast(GQ === 'high' ? 'High graphics: live clouds, full-res shadows' : 'Fast graphics: smoother on phones'); };
 applyQuality(true); smokeRate = QUAL().smoke;
 
@@ -1528,9 +1649,9 @@ function frame(now) {
   const C = CAR;
   C.root.position.set(car.x, 0, car.z); C.root.rotation.y = car.h;
   car.roll = lerp(car.roll, clamp(-car.w * car.sp * 0.004, -0.09, 0.09), Math.min(1, dt * 6));
-  car.pitch = lerp(car.pitch, (I.brk ? 0.035 : 0) - (I.thr ? 0.02 : 0), Math.min(1, dt * 5));
+  car.pitch = lerp(car.pitch, clamp(-(car.axl || 0) * 0.0038, -0.04, 0.045), Math.min(1, dt * 6));
   C.body.rotation.set(car.pitch, 0, car.roll);
-  for (const wl of C.wheels) { if (wl.front) wl.pivot.rotation.y = -car.steer * 0.5 + (car.T < 0.6 ? car.slip * 0.6 : 0); wl.spin.rotation.x += car.vf * dt / 0.36; }
+  C.wheels.forEach((wl, k) => { if (wl.front) wl.pivot.rotation.y = -(car.delta || 0); wl.spin.rotation.x += (car.om ? car.om[k] * PHYS.wheelRadius / 0.36 : car.vf / 0.36) * dt; });
   C.tail.emissiveIntensity = I.brk || I.hb ? 2.2 : 0.4;
   {
     const show = mode === 'daily' && count <= 0; let best = 1e9; ghostNear = null; ghostPos = null;
@@ -1605,8 +1726,7 @@ function frame(now) {
   sunL.position.set(car.x + SUN.x * 110, SUN.y * 110, car.z + SUN.z * 110); sunL.target.position.set(car.x, 0, car.z);
 
   if (actx && engGain) {
-    const s = Math.abs(car.vf), gear = Math.min(5, Math.floor(s / 11)), rpm = (s - gear * 11) / 11 + (car.T < 0.5 && I.thr ? 0.5 : 0);
-    const f = 55 + gear * 6 + clamp(rpm, 0, 1.3) * 85, at = actx.currentTime;
+    const rn = ((car.rpm || PHYS.idleRpm) - PHYS.idleRpm) / (PHYS.redline - PHYS.idleRpm), f = 48 + rn * 150, at = actx.currentTime;
     eng.frequency.setTargetAtTime(f, at, 0.05); eng2.frequency.setTargetAtTime(f * 0.5, at, 0.05);
     engGain.gain.setTargetAtTime(playing ? 0.06 + (I.thr ? 0.07 : 0) : 0.015, at, 0.1);
     sqGain.gain.setTargetAtTime(sliding ? Math.min(0.12, slipDeg / 350 + 0.03) : 0, at, 0.05);
@@ -1619,7 +1739,7 @@ function frame(now) {
     $('score').textContent = fmt(score);
     if (mode === 'daily') { $('time').textContent = Math.max(0, TIME_LIMIT - t).toFixed(1); $('gateLbl').textContent = 'Gate ' + Math.min(nextGate + 1, gates.length) + ' / ' + gates.length + ' · ' + (run?.ranked ? 'Ranked ' + run.tryNo + '/' + RANKED : 'Practice') + (ghosts.some(g => g.car.root.visible) ? ' · ' + ghosts.length + (ghosts.length > 1 ? ' ghosts' : ' ghost') : ''); }
     else if (mode === 'free') { $('time').textContent = fmt(freeBest); $('gateLbl').textContent = ''; }
-    $('spd').textContent = Math.round(car.sp * 3.6);
+    $('spd').textContent = Math.round(car.sp * 3.6); $('gearL').textContent = car.gear === -1 ? 'R' : car.gear; $('rpmI').style.width = clamp((car.rpm - PHYS.idleRpm) / (PHYS.redline - PHYS.idleRpm), 0, 1) * 100 + '%';
     const ad = car.sp > 3 ? slipDeg : 0;
     $('ang').textContent = Math.round(ad) + '°'; $('barI').style.width = clamp(ad / 70 * 100, 0, 100) + '%';
     $('combo').style.opacity = combo > 0 ? 1 : 0; $('cpts').textContent = fmt(combo);
