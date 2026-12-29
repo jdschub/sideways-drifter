@@ -53,6 +53,11 @@ Written by hand in `docs/index.html` (three.js r128's UMD build has no EffectCom
 - Phones that cannot render to half-float targets (some older iPhones) fall back to 8-bit automatically.
 - `?post=0` turns the whole chain off (for debugging).
 
+### Real assets
+- **Car:** "Car Concept" by Eric Chadwick / Darmstadt Graphics Group, based on a CC0 model by Unity Fan, from the Khronos glTF Sample Assets, licensed CC BY 4.0. It was modified with glTF Transform: interior, wipers, plate and logos removed, and the mesh reduced from 213k to 76k triangles. The see-through ghosts use a 10k-triangle copy. Files: `docs/assets/car/car.glb` (3.2 MB) and `car-lod.glb` (0.2 MB). The procedural car is the fallback if the model fails to load (`?car=0` forces it).
+- **Textures:** CC0 from Poly Haven, at 1k: asphalt_02 (road and lot, with paint lines and rubber drawn in the shader), cliff_side (triplanar on the mesas), gravelly_sand (desert floor, at two scales so it doesn't tile) and brushed_concrete (walls and stands). Each photo is divided by its own average colour, so it adds detail without changing the palette. `?tex=0` turns them off.
+- Credits page: `docs/credits.html`.
+
 ### Phones and laptops
 - Below 900 px wide, or under 500 px tall, the top bar folds into a ☰ menu.
 - Phones held sideways get their own layout: speed and drift angle sit bottom-centre between the thumb controls.
