@@ -1336,7 +1336,10 @@ function loadCarModels() {
     let tyre = null; w0.traverse(o => { if (o.isMesh && /Tire/.test(o.material.name || '')) tyre = o; });
     const bb = new THREE.Box3().setFromObject(tyre || w0), size = bb.getSize(new THREE.Vector3()), holder = new THREE.Group();
     g.scene.add(holder); holder.position.copy(bb.getCenter(new THREE.Vector3())); holder.updateMatrixWorld(true); holder.attach(w0);
-    holder.position.set(0, 0, 0); holder.userData.d = size.y; CARGLB.wheel = holder;
+    holder.position.set(0, 0, 0); holder.userData.d = size.y; holder.userData.tw = size.x;
+    let rim = 0; w0.traverse(o => { if (o.isMesh && /^Rim/.test(o.material.name || '')) rim = Math.max(rim, new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()).y); });
+    holder.userData.rim = rim || size.y * 0.79;   // outer edge of the rim barrel
+    CARGLB.wheel = holder;
     try { rebuildCar(); } catch (e) { console.warn(e); CARGLB.wheel = null; rebuildCar(); }
   }, undefined, e => console.warn('wheel model', e));
 }
@@ -1355,6 +1358,13 @@ const FINISH = { gloss: [0.08, 0.32, 1], matte: [0.02, 0.7, 0], metal: [0.7, 0.3
 const BODYGEO = new Map();
 function bodyGeo(wide, ghost) { const k = (wide ? 'w' : 's') + (ghost ? 'g' : ''); if (!BODYGEO.has(k)) BODYGEO.set(k, driftBody(ghost ? { flare: wide ? 0.12 : 0.05, nz: 70, sub: 3 } : { flare: wide ? 0.12 : 0.05 })); return BODYGEO.get(k); }
 const WHEEL_Z = 1.3, WHEEL_Y = 0.345;
+// the model's tyre is low-poly (it rolled like an octagon and looked wobbly), so the tyre is a smooth lathe drawn here
+const STYRE = new Map();
+function smoothTyre(rr, R, w) {
+  const k = [rr, R, w].map(v => v.toFixed(3)).join(); if (STYRE.has(k)) return STYRE.get(k);
+  const h = w / 2, sh = (R - rr) * 0.18, pts = [[rr, -h * 0.92], [rr + (R - rr) * 0.25, -h], [R - sh, -h], [R - sh * 0.35, -h + sh * 0.4], [R, -h + sh * 1.1], [R, h - sh * 1.1], [R - sh * 0.35, h - sh * 0.4], [R - sh, h], [rr + (R - rr) * 0.25, h], [rr, h * 0.92]].map(([x, y]) => new THREE.Vector2(x, y));
+  const g = new THREE.LatheGeometry(pts, 64); g.rotateZ(Math.PI / 2); STYRE.set(k, g); return g;
+}
 // vinyls: drawn in the paint shader from the body's own coordinates, so they need no UVs. Colour comes from the accent swatch.
 const VINYL = { none: 0, number: 1, fade: 2, lower: 3, slash: 4, hex: 5 };
 const NUMTEX = new Map();
@@ -1438,14 +1448,18 @@ function makeCar(c, ghost) {
     const cam = new THREE.Group(); cam.rotation.z = side * c.camber; pivot.add(cam);
     const spin = new THREE.Group(); cam.add(spin);
     if (W) {
-      const w = W.clone(true), sc = WHEEL_Y * 2 / W.userData.d, pads = []; w.scale.set(side * sc * (wide ? 1.12 : 1), sc, sc); spin.add(w);
+      const w = W.clone(true), sc = WHEEL_Y * 2 / W.userData.d, tw = wide ? 0.31 : 0.27, pads = []; w.scale.set(side * tw / W.userData.tw, sc, sc); spin.add(w); // the model's tyre is very wide: narrow the wheel to a real drift tyre
       w.traverse(o => {
         if (!o.isMesh) return; o.castShadow = true; const n = o.material.name || '';
         if (n === 'Rim2') o.material = wcache.get('r2') || (wcache.set('r2', Object.assign(o.material.clone(), { roughness: rimStyle[1] })).get('r2').color.copy(lin(rimStyle[0])), wcache.get('r2'));
         else if (n === 'Rim1') { if (!wcache.has('r1')) { const r = o.material.clone(); r.color.copy(lin(rimStyle[2])); r.metalness = rimStyle[2] === black ? 0.2 : 1; r.roughness = 0.3; wcache.set('r1', r); } o.material = wcache.get('r1'); }
         if (/BrakePad/.test(o.name)) pads.push(o);
+        if (/Tire/.test(n)) pads.push(o), o.userData.drop = 1;
       });
-      root.updateMatrixWorld(true); for (const o of pads) cam.attach(o);
+      for (const o of pads.filter(o => o.userData.drop)) o.parent.remove(o);
+      const tyre = new THREE.Mesh(smoothTyre(W.userData.rim * sc / 2 * 0.985, WHEEL_Y, tw), wcache.get('t') || (wcache.set('t', new THREE.MeshStandardMaterial({ color: 0x141416, roughness: 0.88, side: THREE.DoubleSide })), wcache.get('t')));
+      tyre.castShadow = true; spin.add(tyre);
+      root.updateMatrixWorld(true); for (const o of pads) if (!o.userData.drop) cam.attach(o);
     } else {
       const t = new THREE.Mesh(tireGeo(wide ? 0.32 : 0.27), gm || new THREE.MeshStandardMaterial({ color: 0x1a1a1c, roughness: 0.86 })); t.rotation.z = Math.PI / 2; t.scale.setScalar(WHEEL_Y / 0.362); t.castShadow = !ghost; spin.add(t);
       const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.2, 24), gm || new THREE.MeshStandardMaterial({ color: lin(c.rim), metalness: 1, roughness: 0.25 })); rim.rotation.z = Math.PI / 2; rim.position.x = side * 0.02; spin.add(rim);
