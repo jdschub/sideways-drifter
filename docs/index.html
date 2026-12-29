@@ -196,7 +196,7 @@ body:not(.playing) #menu .pl{display:none}
           <span><b>W</b> <b>↑</b></span><span>Throttle</span>
           <span><b>A</b> <b>D</b></span><span>Steer, countersteer to hold a slide</span>
           <span><b>S</b> <b>↓</b></span><span>Brake, reverse</span>
-          <span><b>Space</b></span><span>Handbrake to kick the rear out</span>
+          <span><b>Space</b> / E-brk</span><span>Handbrake: tap it while steering to start a drift (on Full assists the car grips until you do)</span>
           <span><b>Q</b> <b>E</b></span><span>Shift down, up (manual gears)</span>
           <span><b>C</b> <b>R</b> <b>M</b></span><span>Camera, restart, sound</span>
           <span><b>V</b> <b>P</b></span><span>Replay, photo mode</span>
@@ -447,6 +447,7 @@ function applyQuality(noSky) {
   skyU.uSteps.value = q.steps; skyU.uLSteps.value = q.lsteps; skyU.uShaft.value = q.shaft;
   if (sunL.shadow.mapSize.x !== q.shadow) { sunL.shadow.mapSize.set(q.shadow, q.shadow); if (sunL.shadow.map) { sunL.shadow.map.dispose(); sunL.shadow.map = null; } }
   $('bGfx').textContent = 'Graphics: ' + (GQ === 'high' ? 'High' : 'Fast');
+  if (CAR && !!CAR.probe !== (PROBE.on && GQ === 'high')) rebuildCar();
   if (!noSky) { renderSkyAll(); refreshEnv(); }
 }
 
@@ -1331,7 +1332,9 @@ function loadCarModels() {
   if (!MODEL_ON) return;
   new THREE.GLTFLoader().load('assets/car/wheels.glb', g => {
     g.scene.updateMatrixWorld(true); const w0 = g.scene.getObjectByName('WheelFrontL'); if (!w0) return;
-    const bb = new THREE.Box3().setFromObject(w0), size = bb.getSize(new THREE.Vector3()), holder = new THREE.Group();
+    // centre on the tyre itself: the whole wheel's box includes the brake caliper, which sits off to one side and made it wobble
+    let tyre = null; w0.traverse(o => { if (o.isMesh && /Tire/.test(o.material.name || '')) tyre = o; });
+    const bb = new THREE.Box3().setFromObject(tyre || w0), size = bb.getSize(new THREE.Vector3()), holder = new THREE.Group();
     g.scene.add(holder); holder.position.copy(bb.getCenter(new THREE.Vector3())); holder.updateMatrixWorld(true); holder.attach(w0);
     holder.position.set(0, 0, 0); holder.userData.d = size.y; CARGLB.wheel = holder;
     try { rebuildCar(); } catch (e) { console.warn(e); CARGLB.wheel = null; rebuildCar(); }
@@ -1417,8 +1420,8 @@ function makeCar(c, ghost) {
   const fz = G.info.ZF, rz = G.info.ZR;
   if (c.kit !== 'stock') {
     body.position.y -= 0.025;
-    const lip = P(1.62, 0.035, 0.3, dark, 0, 0.215, fz - 0.2); lip.rotation.x = 0.06;
-    for (const sd of [1, -1]) P(0.09, 0.07, 1.7, dark, sd * (wide ? 0.9 : 0.85), 0.2, 0);
+    const lip = P(1.36, 0.03, 0.16, dark, 0, 0.205, fz - 0.17); lip.rotation.x = 0.06;
+    for (const sd of [1, -1]) P(0.05, 0.06, 1.6, dark, sd * (wide ? 0.88 : 0.83), 0.2, 0);
     P(1.3, 0.04, 0.22, dark, 0, 0.3, rz + 0.06);
   }
   if (c.wing === 'duck') { const o = P(1.46, 0.03, 0.2, paintOf(c.paint), 0, 0.995, rz + 0.13); o.rotation.x = -0.3; }
@@ -1457,7 +1460,23 @@ let CAR = null;
 // headlights really light the road (strongest at dusk); one spot keeps the shader cost low
 const HEADL = { 'Golden hour': 0.9, 'High noon': 0, 'Pink dusk': 2.6 };
 const headSpot = new THREE.SpotLight(0xfff1d6, 0, 55, 0.5, 0.65, 1.4); headSpot.position.set(0, 0.7, 2.3); headSpot.target.position.set(0, 0, 16);
-function rebuildCar() { if (CAR) scene.remove(CAR.root); CAR = makeCar(cfg); CAR.root.add(headSpot, headSpot.target); scene.add(CAR.root); store.set('sl_cfg', cfg); }
+// reflection probe (High only): a small cube map rendered from the car's position, one face per frame, with the car hidden,
+// so the paint and glass reflect the real walls, stands and track around it instead of just the sky
+const PROBE = { on: !/[?&]probe=0/.test(location.search), rt: null, cam: null, face: 0 };
+function probeTick() {
+  if (!PROBE.on || GQ !== 'high' || !CAR || !CAR.probe) return;
+  if (!PROBE.rt) {
+    PROBE.rt = new THREE.WebGLCubeRenderTarget(128, { format: THREE.RGBAFormat, type: HALF, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+    PROBE.cam = new THREE.CubeCamera(0.3, 500, PROBE.rt);
+  }
+  PROBE.cam.position.set(car.x, 0.75, car.z); PROBE.cam.updateMatrixWorld(true);
+  const au = renderer.shadowMap.autoUpdate, vis = CAR.root.visible; renderer.shadowMap.autoUpdate = false; CAR.root.visible = false;
+  const f = PROBE.face = (PROBE.face + 1) % 6; renderer.setRenderTarget(PROBE.rt, f); renderer.render(scene, PROBE.cam.children[f]);
+  renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = au; CAR.root.visible = vis;
+}
+function rebuildCar() { if (CAR) scene.remove(CAR.root); CAR = makeCar(cfg);
+  if (PROBE.on && GQ === 'high') { CAR.probe = true; PROBE.face = 0; if (!PROBE.rt) { PROBE.rt = new THREE.WebGLCubeRenderTarget(128, { format: THREE.RGBAFormat, type: HALF, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); PROBE.cam = new THREE.CubeCamera(0.3, 500, PROBE.rt); }
+    CAR.body.traverse(o => { if (o.isMesh && o.material.isMeshPhysicalMaterial) { o.material.envMap = PROBE.rt.texture; o.material.needsUpdate = true; } }); } CAR.root.add(headSpot, headSpot.target); scene.add(CAR.root); store.set('sl_cfg', cfg); }
 
 // ---------- effects ----------
 const MAXSEG = 6000, skidPos = new Float32Array(MAXSEG * 18), skidGeo = new THREE.BufferGeometry();
@@ -1758,7 +1777,7 @@ const PHYS = {
   drag: 0.42, rollResist: 13,
   // steering and assists
   maxSteer: 0.72, steerRate: 3.2, steerReturn: 4.5, speedSteerFalloff: 0.05,
-  steeringAssist: true, counterSteerAssist: 0.65, launchControl: true, tractionSpeed: 11, // traction control below this speed (m/s) unless already sliding
+  steeringAssist: true, tc: 1, counterSteerAssist: 0.65, launchControl: true, tractionSpeed: 11, // traction control below this speed (m/s) unless already sliding
   driftAssist: 1, driftMaxAngle: 0.9, yawDamping: 0.35, driftSustain: 6, // m/s² of push along the slide while on throttle // driftAssist 0 = no help holding a slide, 1 = full
 };
 const WHEELS = [{ b: PHYS.axleFront, a: -PHYS.halfTrack, front: 1 }, { b: PHYS.axleFront, a: PHYS.halfTrack, front: 1 }, { b: -PHYS.axleRear, a: -PHYS.halfTrack, front: 0 }, { b: -PHYS.axleRear, a: PHYS.halfTrack, front: 0 }];
@@ -1784,6 +1803,7 @@ function physStep(dt, I) {
   // ---- gearbox (automatic unless the player shifted by hand) ----
   if (car.shiftT > 0) car.shiftT -= dt;
   let thr = I.thr, brk = I.brk;
+  if (I.hb) car.tcHold = 1.4; else if (car.tcHold > 0) car.tcHold -= dt;
   if (car.gear === -1) { thr = I.brk; brk = I.thr; }
   if (!car.manual) {
     if (car.gear === -1 && (I.thr || vf > 0.5)) { if (vf > -0.5) { car.gear = 1; car.shiftT = P.shiftTime; } }
@@ -1838,6 +1858,9 @@ function physStep(dt, I) {
       T += clamp((other - om) * 400, -cap, cap);                        // LSD pushes the two rear wheels toward the same speed
     }
     om += T / Ieff * (front ? P.wheelInertia / Ieff : 1) * dt;
+    // traction control: while the car is gripping, keep rear wheelspin just under the tyre's peak, so full gas doesn't spin you.
+    // Off for a moment after the handbrake and whenever the car is already sliding, so drifts still start and hold.
+    if (!front && P.tc > 0 && Tdrive > 0 && !(car.tcHold > 0) && bs0 < 0.14 && vl > -1) { const na0 = Math.atan2(vt, Math.max(Math.abs(vl), P.lowSpeedLat)) / P.peakSlipAngle, lim = (vl + P.peakSlipRatio * (Math.sqrt(Math.max(0.02, 0.8 - na0 * na0)) + (1 - P.tc) * 1.5) * Math.max(Math.abs(vl), 4)) / P.wheelRadius; if (om > lim) om = lim; }
     let bT = brk * P.brakeTorque * (front ? P.brakeBias : 1 - P.brakeBias) / 2;
     if (!front && I.hb) bT += P.handbrakeTorque / 2;
     if (bT > 0) { const dOm = bT / (front ? P.wheelInertia : Ieff) * dt; om = Math.abs(om) <= dOm ? 0 : om - Math.sign(om) * dOm; }
@@ -2246,9 +2269,9 @@ $('rbCam').onclick = cycleCam; $('rbExit').onclick = replayStop; $('rbPhoto').on
 $('rbClip').onclick = () => { if (!RP || clip) return; RP.t = Math.max(0, RP.n / REC_HZ - 15); RP.clip = true; RP.shot = null; clipStart(); };
 $('bPhoto').onclick = () => photo ? photoEnd() : photoStart(); $('pDone').onclick = photoEnd; $('pSave').onclick = photoSave; $('pFov').oninput = e => { if (photo) photo.fov = +e.target.value; };
 camMode = Math.min(CAMS.length - 1, +store.get('sl_cam', 0) || 0); $('bMute').onclick = toggleMute;
-const ASSISTS = { full: { d: 1, c: 0.65, s: true, n: 'Full' }, low: { d: 0.45, c: 0.3, s: true, n: 'Low' }, off: { d: 0, c: 0, s: false, n: 'Off' } };
+const ASSISTS = { full: { d: 1, c: 0.65, s: true, tc: 1, n: 'Full' }, low: { d: 0.45, c: 0.3, s: true, tc: 0.5, n: 'Low' }, off: { d: 0, c: 0, s: false, tc: 0, n: 'Off' } };
 let assistLvl = store.get('sl_assist', 'full'); if (!ASSISTS[assistLvl]) assistLvl = 'full';
-function applyAssist() { const A = ASSISTS[assistLvl]; PHYS.driftAssist = A.d; PHYS.counterSteerAssist = A.c; PHYS.steeringAssist = A.s; $('bAssist').textContent = 'Assists: ' + A.n; }
+function applyAssist() { const A = ASSISTS[assistLvl]; PHYS.driftAssist = A.d; PHYS.counterSteerAssist = A.c; PHYS.steeringAssist = A.s; PHYS.tc = A.tc; $('bAssist').textContent = 'Assists: ' + A.n; }
 function setGearbox(man) { car.manual = man; store.set('sl_gear', man ? 'manual' : 'auto'); $('bGear').textContent = 'Gears: ' + (man ? 'Manual' : 'Auto'); }
 $('bAssist').onclick = () => { assistLvl = { full: 'low', low: 'off', off: 'full' }[assistLvl]; store.set('sl_assist', assistLvl); applyAssist(); toast({ full: 'Full assists: the car helps hold the slide', low: 'Low assists: you do more of the work', off: 'Assists off: raw tyre physics' }[assistLvl]); };
 $('bGear').onclick = () => { setGearbox(!car.manual); if (!car.manual && car.gear < 1) car.gear = 1; toast(car.manual ? 'Manual gears: E up, Q down' : 'Automatic gears'); };
@@ -2265,7 +2288,7 @@ applyQuality(true); smokeRate = QUAL().smoke;
 
 // ---------- loop ----------
 let last = performance.now(), acc = 0, uiTick = 0;
-const camPos = new THREE.Vector3(8, 4, -10), camLook = new THREE.Vector3(); let camH = 0;
+const camPos = new THREE.Vector3(8, 4, -10), camLook = new THREE.Vector3(); let camH = 0; const SHR = new THREE.Vector3(), SHU = new THREE.Vector3(), SHC = new THREE.Vector3();
 const zeroI = { thr: 0, brk: 0, st: 0, hb: 0 };
 // ---------- performance overlay (` key or ?perf=1) ----------
 let perfOn = /[?&]perf=1/.test(location.search), perfF = 0, perfT = 0;
@@ -2496,7 +2519,7 @@ function frame(now) {
     const show = mode === 'daily' && count <= 0; let best = 1e9; ghostNear = null; ghostPos = null;
     for (const gh of ghosts) {
       const gp = show ? ghostAt(gh, t) : null; gh.pos = gp; gh.car.root.visible = !!gp;
-      if (gp) { gh.car.root.position.set(gp.x, 0, gp.z); gh.car.root.rotation.y = gp.h; const dd = Math.hypot(gp.x - car.x, gp.z - car.z); if (dd < best) { best = dd; ghostNear = gh; ghostPos = gp; } }
+      if (gp) { gh.car.root.position.set(gp.x, 0, gp.z); gh.car.root.rotation.y = gp.h; const dd = Math.hypot(gp.x - car.x, gp.z - car.z); { const near = dd < 45; if (gh.car.near !== near) { gh.car.near = near; for (const w of gh.car.wheels) w.pivot.visible = near; } } if (dd < best) { best = dd; ghostNear = gh; ghostPos = gp; } }
     }
     if (mode === 'daily' && run && ghosts.length && count <= 0) {
       const before = ghosts.map(g => g.ahead), p = racePos();
@@ -2583,7 +2606,11 @@ function frame(now) {
   if (replaying || photo) camera.fov = photo ? photo.fov : lerp(camera.fov, RP.fov, RP.shot && RP.shot.t < 0.05 ? 1 : Math.min(1, camDt * 3));
   else camera.fov = lerp(camera.fov, (playing ? (CAMS[camMode].car ? 70 : 62) + Math.min(14, car.sp * 0.3) : 50) + fovKick, Math.min(1, dt * 4));
   camera.updateProjectionMatrix();
-  sunL.position.set(car.x + SUN.x * 110, SUN.y * 110, car.z + SUN.z * 110); sunL.target.position.set(car.x, 0, car.z);
+  { // keep the shadow map steady: move its centre in whole shadow texels, so edges don't crawl as the car moves
+    const ts = 90 / sunL.shadow.mapSize.x, R = SHR.set(SUN.z, 0, -SUN.x).normalize(), U = SHU.crossVectors(SUN, R).normalize(), C = SHC.set(car.x, 0, car.z);
+    const du = Math.round(C.dot(R) / ts) * ts - C.dot(R), dv = Math.round(C.dot(U) / ts) * ts - C.dot(U); C.addScaledVector(R, du).addScaledVector(U, dv);
+    sunL.target.position.copy(C); sunL.position.copy(C).addScaledVector(SUN, 110);
+  }
 
   if (actx && engGain) {
     const at = actx.currentTime;
@@ -2618,7 +2645,7 @@ function frame(now) {
   if (q.live) { if (skyFace === 0) skyU.uTime.value = now / 1000; renderSkyFace(skyFace); skyFace = (skyFace + 1) % 6; envClock += dt; if (envClock > 4 && skyFace === 0) { envClock = 0; refreshEnv(); } }
   beamU.uTime.value = now / 1000; beamU.uI.value = 0.25 + lampGlow * 1.1; poolMat.opacity = 0.05 + lampGlow * 0.22;
   fpsGuard(rawMs / 1000, playing);
-  renderFrame(playing || replaying ? car.sp : 0); afterRender(); perfTick(now);
+  probeTick(); renderFrame(playing || replaying ? car.sp : 0); afterRender(); perfTick(now);
 }
 // automatic fallback: if a run drops under ~40 fps on High, switch to Fast once
 let fpsT = 0, fpsN = 0, fpsDowned = false, resBlock = 0, resGood = 0;

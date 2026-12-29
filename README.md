@@ -92,6 +92,12 @@ The garage has a Tuning section with six settings: steering lock, rear grip bala
 - Press **`** (backtick) or add `?perf=1` to the URL to show fps, resolution, draw calls, triangles and texture count.
 - Quality fallback levels: High; Fast (dpr up to 1.5); `?tex=0` (procedural textures); `?car=0` (code-drawn wheels); `?post=0` (no post-processing).
 
+## Shadows, reflections and detail levels
+- **Reflection probe (High):** a 128 px cube map rendered from the car's position with the car hidden, one face per frame, so the paint and glass reflect the real ground, walls and stands. `?probe=0` turns it off; Fast uses the sky reflection only.
+- **Steady shadows:** the 90 m sun shadow box follows the car in whole shadow-map texels, so shadow edges don't crawl as you drive.
+- **Ghost detail:** ghosts use a lighter build of the body, and their wheels are hidden beyond 45 m.
+- Not done: true multi-cascade shadows (r128 has no built-in cascades) and KTX2 textures (the textures are 1k photos, so the gain would be small next to the transcoder download).
+
 ## Sound, kerbs and lights
 - **Engine:** synthesised from the rpm, with no samples:
   - three detuned oscillators at the 4-cylinder firing frequency, plus a sub layer, through a waveshaper that drives harder under throttle;
@@ -119,5 +125,7 @@ Handling changes in this version:
 - The gearbox shifts up during a wheelspinning drift instead of bouncing off the rev limiter in first.
 - The chase camera follows the car's heading smoothly, at any frame rate.
 - Wheelbase and track match the new body (2.6 m, 1.58 m).
+- **Traction control** (Full assists; half-strength on Low, off on Off): while the car is gripping, rear wheelspin is held just under the tyre's limit, leaving room for cornering grip. Full gas with full lock now corners instead of spinning, which matters on phones where Gas is all-or-nothing. It switches off for 1.4 s after the handbrake and whenever the car is already sliding, so tapping E-brk starts a drift and the assist holds it.
+- The wheels spin around the tyre's centre. They used to be centred on a box that included the brake caliper, so they wobbled.
 
 Traction control only works below about 40 km/h, so the car can't spin from a standing start, but you can still start a slide on purpose.
