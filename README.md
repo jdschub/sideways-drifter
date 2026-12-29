@@ -39,3 +39,9 @@ To remove a bad name: **Table Editor → scores**, find the row and delete it.
 - `docs/og.png`: link-preview image for TikTok bios, Discord, iMessage and so on
 - `docs/privacy.html`: privacy page
 - `supabase/schema.sql`: tables, security rules and the two server functions
+
+## Graphics
+- **High** (default on desktop): ray-marched clouds refreshed live, 2048 shadows, full-resolution screen.
+- **Fast** (default on phones): the sky is rendered once, 1024 shadows, 1x resolution, less smoke.
+- If a run drops under about 40 fps on High, the game switches to Fast by itself once.
+- For recording videos, add `?gfx=high` to the address to lock High graphics.
