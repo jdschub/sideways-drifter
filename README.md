@@ -41,10 +41,24 @@ To remove a bad name: **Table Editor → scores**, find the row and delete it.
 - `supabase/schema.sql`: tables, security rules and the two server functions
 
 ## Graphics
-- **High** (default on desktop): ray-marched clouds refreshed live, 2048 shadows, full-resolution screen.
-- **Fast** (default on phones): the sky is rendered once, 1024 shadows, 1x resolution, less smoke.
+- **High** (default on desktop): ray-marched clouds refreshed live, 2048 shadows, up to 2x resolution, and the full post-processing chain.
+- **Fast** (default on phones): the sky is rendered once, 1024 shadows, up to 1.5x resolution (drops to 1x by itself if the frame rate falls), less smoke.
 - If a run drops under about 40 fps on High, the game switches to Fast by itself once.
 - For recording videos, add `?gfx=high` to the address to lock High graphics.
+
+### Post-processing
+Written by hand in `docs/index.html` (three.js r128's UMD build has no EffectComposer). The HUD is HTML, so it is never affected.
+- **High:** ambient occlusion from depth (half resolution), bloom on the sun, lamps and lights, speed motion blur and a little chromatic aberration, ACES filmic tone mapping with exposure set per time of day (`EXPO`), a colour grade, vignette, FXAA.
+- **Fast:** tone mapping, grade, vignette and FXAA only.
+- Phones that cannot render to half-float targets (some older iPhones) fall back to 8-bit automatically.
+- `?post=0` turns the whole chain off (for debugging).
+
+### Phones and laptops
+- Below 900 px wide, or under 500 px tall, the top bar folds into a ☰ menu.
+- Phones held sideways get their own layout: speed and drift angle sit bottom-centre between the thumb controls.
+- The controls keep clear of the iPhone notch and home bar.
+- Sound unlocks on the first tap (iPhone Safari needs this) and stops when the tab is in the background. Note: on an iPhone with the silent switch on, Safari plays no game sound.
+- If the phone drops the graphics context (it can after switching apps), the page reloads when you come back.
 
 ## Driving physics
 
