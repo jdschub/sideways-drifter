@@ -65,6 +65,12 @@ Written by hand in `docs/index.html` (three.js r128's UMD build has no EffectCom
 - Sound unlocks on the first tap (iPhone Safari needs this) and stops when the tab is in the background. Note: on an iPhone with the silent switch on, Safari plays no game sound.
 - If the phone drops the graphics context (it can after switching apps), the page reloads when you come back.
 
+## Cameras, replays, photos and clips
+- **Cameras (C):** chase, far chase, bumper, hood and top-down, with a small camera shake at speed. The choice is remembered.
+- **Replay (V, or *Watch replay* on the results):** the last 25 s are recorded at 30 Hz and played back with no physics. A TV director cuts every 3–4 s between trackside cameras (zoomed to keep the car framed), chase, low, orbit and helicopter shots.
+- **Photo mode (P):** freezes time. Drag to orbit, pinch or scroll to zoom, change the lens, then save a PNG. On phones it opens the share sheet.
+- **9:16 clip (*Save 9:16 clip*):** plays the last 15 s and records it at 720×1280 with MediaRecorder: a centre crop with the game title, the run's score and the site address, plus the game audio. It saves as MP4 where the browser supports it (Safari, recent Chrome), otherwise as WebM.
+
 ## Driving physics
 
 The car uses a four-wheel tyre model: each tyre has a simplified Pacejka "magic formula" curve on combined slip, with weight transfer, an engine torque curve, a six-speed gearbox (automatic, or manual with Q / E), a limited-slip rear differential and a handbrake that locks the rear wheels. It runs at 120 Hz with four sub-steps.
