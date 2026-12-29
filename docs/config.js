@@ -3,5 +3,5 @@
 window.SL_CONFIG = {
   url: '',
   anonKey: '',
-  shareUrl: '' // optional: the public address of the game, used in the share text
+  shareUrl: 'https://sidewaysdrifter.com/' // optional: the public address of the game, used in the share text
 };
