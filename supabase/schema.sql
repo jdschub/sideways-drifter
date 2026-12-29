@@ -1,4 +1,4 @@
--- Sideways Lot leaderboard. Run this once in Supabase: SQL Editor > New query > paste > Run.
+-- Sideways Drifter leaderboard. Run this once in Supabase: SQL Editor > New query > paste > Run.
 -- Also turn on Authentication > Sign In / Providers > "Allow anonymous sign-ins".
 
 create table if not exists public.scores (

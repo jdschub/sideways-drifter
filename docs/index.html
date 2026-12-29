@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Sideways Lot</title>
+<title>Sideways Drifter</title>
 <meta name="description" content="A free 3D drift game with a new course every day. Clip the posts, fill the zones, chain the combo and beat today's leaderboard. Plays in your browser on phone or desktop.">
-<meta property="og:title" content="Sideways Lot: a new drift course every day">
+<meta property="og:title" content="Sideways Drifter: a new drift course every day">
 <meta property="og:description" content="Clip the posts, fill the zones, chain the combo. Three ranked runs a day. Can you beat today's leader?">
 <meta property="og:image" content="og.png">
 <meta property="og:type" content="website">
@@ -51,7 +51,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .ov.on{display:grid}
 .card{max-width:900px;width:100%;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px;align-items:start}
 .box{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;backdrop-filter:blur(8px)}
-h1{font-size:52px;line-height:1.05;margin:0 0 6px}
+h1{font-size:52px;line-height:1.05;margin:0 0 6px;white-space:nowrap}
 h2{font-size:22px;margin:0 0 10px}
 .sub{opacity:.9;margin:0 0 14px}
 .mod{display:inline-block;background:var(--sun);color:#2a1606;padding:3px 10px;border-radius:6px;font-weight:700;margin-bottom:6px}
@@ -126,7 +126,7 @@ body:not(.playing) #menu .pl{display:none}
 #tL{left:calc(16px + var(--sal));bottom:calc(24px + var(--sab))}#tR{left:calc(104px + var(--sal));bottom:calc(24px + var(--sab))}
 #tG{right:calc(16px + var(--sar));bottom:calc(24px + var(--sab))}#tH{right:calc(104px + var(--sar));bottom:calc(60px + var(--sab))}#tB{right:calc(16px + var(--sar));bottom:calc(112px + var(--sab))}
 #bMenu{display:none}
-@media(max-width:760px){#mini{top:196px;width:96px;height:96px}.card{grid-template-columns:minmax(0,1fr)}h1{font-size:40px}.big{font-size:26px}#cpts{font-size:42px}#tier{font-size:44px}#gauge .big{font-size:36px}.tl,.tr{top:110px}}
+@media(max-width:760px){#mini{top:196px;width:96px;height:96px}.card{grid-template-columns:minmax(0,1fr)}h1{font-size:min(40px,9.4vw)}.big{font-size:26px}#cpts{font-size:42px}#tier{font-size:44px}#gauge .big{font-size:36px}.tl,.tr{top:110px}}
 /* phones and small windows: the top bar collapses into one menu button */
 @media (max-width:900px),(max-height:500px){
   #menu{left:50%;right:auto;transform:translateX(-50%);top:calc(8px + var(--sat));flex-direction:column;align-items:stretch;flex-wrap:nowrap;width:max-content;max-height:calc(100% - 20px);overflow:auto}
@@ -183,7 +183,7 @@ body:not(.playing) #menu .pl{display:none}
 <div class="ov on" id="home">
   <div class="card">
     <div class="box">
-      <h1>Sideways Lot</h1>
+      <h1>Sideways Drifter</h1>
       <p class="sub">A new course every day, the same for everyone. Drift through the gates, chain your combo and climb today's board.</p>
       <div class="mod" id="hMod"></div>
       <div id="hModD" class="sub" style="margin-bottom:6px"></div>
@@ -849,7 +849,7 @@ const crowd = [];
   stand(-LOT - 6, 0, Math.PI / 2, 150);
   stand(LOT + 6, -40, -Math.PI / 2, 90);
   // wall banners (made-up slogans)
-  const SLOGANS = ['SIDEWAYS LOT', 'DAILY DRIFT', 'CLIP THE APEX', 'FULL SEND', 'NO LIFT ZONE', 'KEEP IT LIT', 'SMOKE SHOW', 'BEAT THE LEADER'];
+  const SLOGANS = ['SIDEWAYS DRIFTER', 'DAILY DRIFT', 'CLIP THE APEX', 'FULL SEND', 'NO LIFT ZONE', 'KEEP IT LIT', 'SMOKE SHOW', 'BEAT THE LEADER'];
   const BCOL = [['#ff4a2b', '#fff'], ['#1c1c20', '#ffc35a'], ['#ffc35a', '#1c1006'], ['#f1ece2', '#d8402c']];
   let bi = 0;
   const bannerTex = (text, bg, fg) => { const cv = document.createElement('canvas'); cv.width = 512; cv.height = 64; const c = cv.getContext('2d'); c.fillStyle = bg; c.fillRect(0, 0, 512, 64); c.fillStyle = fg; c.font = 'italic 700 42px "Chakra Petch",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, 256, 35); const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t; };
@@ -1212,7 +1212,7 @@ function tireGeo(w) {
   const h = w / 2, pts = [[0.24, -h], [0.315, -h], [0.345, -h + 0.025], [0.36, -h + 0.06], [0.362, 0], [0.36, h - 0.06], [0.345, h - 0.025], [0.315, h], [0.24, h]].map(([x, y]) => new THREE.Vector2(x, y));
   const g = new THREE.LatheGeometry(pts, 48); TIRE.set(w, g); return g;
 }
-// "Sideways Lot" drift coupe: an original late-80s/90s style front-engine, rear-drive notchback, built in code.
+// "Sideways Drifter" drift coupe: an original late-80s/90s style front-engine, rear-drive notchback, built in code.
 // The body is one lofted surface: cross-sections along z (car faces +z), each a spline from the bottom centre round the
 // side to the roof centre, mirrored. Lights, grille, glass and trim are regions of that surface, picked per face.
 function driftBody(o = {}) {
@@ -1999,7 +1999,7 @@ function shareText() {
   const S = lastShare; if (!S) return '';
   const sq = ['⬛', '⬜', '🟨', '🟧', '🟥', '🟦'];
   const rank = boardRows.findIndex(r => r.id === uid);
-  return `Sideways Lot #${dayNo()} · ${LAYOUT}\n${fmt(S.final)} pts${S.m >= 0 ? ' · ' + MEDALS[S.m].n : ''} · Judges ${S.J.total}\n${S.grades.map(c => sq[c]).join('')}\n` +
+  return `Sideways Drifter #${dayNo()} · ${LAYOUT}\n${fmt(S.final)} pts${S.m >= 0 ? ' · ' + MEDALS[S.m].n : ''} · Judges ${S.J.total}\n${S.grades.map(c => sq[c]).join('')}\n` +
     (rank >= 0 ? `#${rank + 1} of ${boardRows.length} today` + (streak.n > 1 ? ' · ' : '\n') : '') + (streak.n > 1 ? streak.n + '-day streak\n' : '') + SHARE_URL;
 }
 $('bShare').onclick = () => {
@@ -2415,7 +2415,7 @@ function photoCam() {
 }
 function saveBlob(blob, name) {
   const file = new File([blob], name, { type: blob.type });
-  if (navigator.canShare && navigator.canShare({ files: [file] }) && matchMedia('(pointer:coarse)').matches) { navigator.share({ files: [file], title: 'Sideways Lot' }).catch(() => {}); return; }
+  if (navigator.canShare && navigator.canShare({ files: [file] }) && matchMedia('(pointer:coarse)').matches) { navigator.share({ files: [file], title: 'Sideways Drifter' }).catch(() => {}); return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
 let wantShot = false;
@@ -2444,7 +2444,7 @@ function clipFrame() {
   const sh = H, sw = Math.min(W, sh * 9 / 16), sx = (W - sw) / 2, dh = 1280, dw = 720;
   if (sw < sh * 9 / 16) { const h2 = sw * 16 / 9; x.drawImage(g, sx, (H - h2) / 2, sw, h2, 0, 0, dw, dh); } else x.drawImage(g, sx, 0, sw, sh, 0, 0, dw, dh);
   const gr = x.createLinearGradient(0, 0, 0, 220); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 720, 220);
-  x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = 'italic 700 58px "Chakra Petch",system-ui,sans-serif'; x.fillText('SIDEWAYS LOT', 360, 96);
+  x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = 'italic 700 58px "Chakra Petch",system-ui,sans-serif'; x.fillText('SIDEWAYS DRIFTER', 360, 96);
   x.font = '600 26px system-ui,sans-serif'; x.fillStyle = 'rgba(255,255,255,.85)'; x.fillText(DAY ? 'Daily course ' + DAY : 'Daily drift course', 360, 136);
   const s = Math.max(0, Math.round((RP ? RP.score : 0) - (RP ? RP.score0 : 0)));
   const g2 = x.createLinearGradient(0, 1060, 0, 1280); g2.addColorStop(0, 'rgba(0,0,0,0)'); g2.addColorStop(1, 'rgba(0,0,0,.6)'); x.fillStyle = g2; x.fillRect(0, 1060, 720, 220);
