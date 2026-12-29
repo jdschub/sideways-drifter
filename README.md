@@ -71,6 +71,15 @@ Written by hand in `docs/index.html` (three.js r128's UMD build has no EffectCom
 - **Photo mode (P):** freezes time. Drag to orbit, pinch or scroll to zoom, change the lens, then save a PNG. On phones it opens the share sheet.
 - **9:16 clip (*Save 9:16 clip*):** plays the last 15 s and records it at 720×1280 with MediaRecorder: a centre crop with the game title, the run's score and the site address, plus the game audio. It saves as MP4 where the browser supports it (Safari, recent Chrome), otherwise as WebM.
 
+## Tuning
+The garage has a Tuning section with six settings: steering lock, rear grip balance, diff lock, brake bias, gearing and the drift-angle target. Each one trades something away and none adds power, so tuned runs still count on the daily board. The setup is saved in `sl_tune`.
+
+## Performance
+- Static scenery is merged by material when the page loads (`mergeStatic`), as are the model car's rigid parts and each wheel. The chase view went from about 480 to about 250 draw calls per frame.
+- The see-through ghosts use the 10k-triangle car.
+- Press **`** (backtick) or add `?perf=1` to the URL to show fps, resolution, draw calls, triangles and texture count.
+- Quality fallback levels: High; Fast (dpr up to 1.5, which drops to 1 on its own if fps stays below 45); `?tex=0` (procedural textures); `?car=0` (procedural car); `?post=0` (no post-processing).
+
 ## Driving physics
 
 The car uses a four-wheel tyre model: each tyre has a simplified Pacejka "magic formula" curve on combined slip, with weight transfer, an engine torque curve, a six-speed gearbox (automatic, or manual with Q / E), a limited-slip rear differential and a handbrake that locks the rear wheels. It runs at 120 Hz with four sub-steps.

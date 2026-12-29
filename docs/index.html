@@ -85,6 +85,7 @@ details{margin-top:12px;font-size:14px}summary{cursor:pointer;min-height:32px}
 #gBody{overflow:auto;padding:6px 16px 24px}
 .sec{margin-top:14px}.sec h3{margin:0 0 8px;font-size:15px;opacity:.9}
 .opts{display:flex;flex-wrap:wrap;gap:6px}
+.tune{display:block;width:100%;font-size:14px;margin:2px 0 8px}.tune .tt,.tune .te{display:flex;justify-content:space-between}.tune .te{font-size:11px;opacity:.6}.tune input{width:100%}
 .opts button{min-height:40px;padding:0 12px;font-size:14px}
 .opts button.on{background:var(--accent);border-color:var(--accent)}
 .opts .sw{width:40px;padding:0;border-radius:50%;border:2px solid rgba(255,255,255,.5);position:relative}
@@ -114,6 +115,8 @@ input[type=color]{width:44px;height:40px;border:0;background:none;padding:0;curs
 body.replay #hud,body.replay #menu,body.replay #touch,body.photo #hud,body.photo #touch{display:none!important}
 body.photo #rbar{display:none}body.photo canvas{touch-action:none}
 body:not(.playing) #menu .pl{display:none}
+#perf{position:fixed;left:calc(8px + var(--sal));top:calc(120px + var(--sat));z-index:9;margin:0;padding:6px 8px;background:rgba(0,0,0,.6);color:#9f9;font:11px/1.35 ui-monospace,monospace;pointer-events:none;border-radius:6px}
+#perf[hidden]{display:none}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--sun);border-radius:12px;padding:10px 18px;font-weight:700;z-index:9;display:none;max-width:90vw;text-align:center}
 #touch{position:fixed;inset:auto 0 0 0;height:180px;display:none;pointer-events:none;z-index:3}
 #touch button{position:absolute;pointer-events:auto;width:76px;height:76px;border-radius:50%;font-size:20px;background:rgba(0,0,0,.35)}
@@ -241,6 +244,7 @@ body:not(.playing) #menu .pl{display:none}
   <div id="gBody"></div>
 </div>
 <div id="toast"></div>
+<pre id="perf" hidden></pre>
 <div id="rbar" hidden><span class="tag">REPLAY</span><span class="tag rec" id="rRec" hidden>● REC</span>
   <button id="rbCam">Next shot</button><button id="rbPhoto">Photo</button><button id="rbClip">Save 9:16 clip</button><button id="rbExit">Exit</button></div>
 <div id="photo" hidden><label>Lens <input id="pFov" type="range" min="12" max="80" value="40"></label><button id="pSave">Save photo</button><button id="pDone">Done</button><span class="hint">Drag to orbit · pinch or scroll to zoom</span></div>
@@ -876,6 +880,61 @@ function cheer(v = 1) {
 }
 
 // ---------- daily course ----------
+// ---------- static batching: scenery that never moves is merged per material (hundreds fewer draw calls) ----------
+// plain untextured standard materials with the same look are treated as one (many props make their own copy)
+const matKey = m => m.type === 'MeshStandardMaterial' && !m.map && !m.normalMap && !m.emissiveMap && !m.aoMap && !m.roughnessMap && !m.metalnessMap && m.emissive.getHex() === 0 && !m.vertexColors && !m.userData.own
+  ? 'S' + m.color.getHex() + '/' + m.roughness + '/' + m.metalness + '/' + m.flatShading + '/' + m.side + '/' + m.envMapIntensity : m.uuid;
+// quantised glTF attributes are normalised integers: this three.js reads them raw, so scale them back
+function attrScale(a) {
+  if (!a.normalized) return 1; const A = a.array;
+  return A instanceof Int8Array ? 1 / 127 : A instanceof Uint8Array ? 1 / 255 : A instanceof Int16Array ? 1 / 32767 : A instanceof Uint16Array ? 1 / 65535 : 1;
+}
+function mergeStatic(root, target = scene, maxV = 6000) {
+  const skip = new Set(); if (root === scene) for (const g of crowd) g.traverse(o => skip.add(o));
+  const groups = new Map(), v = new THREE.Vector3(), inv = new THREE.Matrix4(), rel = new THREE.Matrix4();
+  root.updateMatrixWorld(true); target.updateMatrixWorld(true); inv.copy(target.matrixWorld).invert();
+  root.traverse(o => {
+    if (!o.isMesh || o.isInstancedMesh || skip.has(o) || o.userData.dyn || Array.isArray(o.material)) return;
+    const m = o.material, g = o.geometry;
+    if (m.isShaderMaterial || (m.transparent && root === scene) || !g.attributes.position || g.attributes.position.count > maxV || g.morphAttributes.position) return;
+    const names = Object.keys(g.attributes).sort().join(',');
+    const key = matKey(m) + '|' + names + '|' + o.castShadow + o.receiveShadow;
+    if (!groups.has(key)) groups.set(key, { m, names: names.split(','), list: [], cast: o.castShadow, recv: o.receiveShadow });
+    groups.get(key).list.push(o);
+  });
+  let removed = 0, added = 0;
+  for (const G of groups.values()) {
+    if (G.list.length < (root === scene ? 3 : 2)) continue;
+    let nv = 0, ni = 0; for (const o of G.list) { nv += o.geometry.attributes.position.count; ni += o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count; }
+    const out = new THREE.BufferGeometry(), arr = {}, idx = new (nv > 65535 ? Uint32Array : Uint16Array)(ni);
+    for (const n of G.names) arr[n] = new Float32Array(nv * G.list[0].geometry.attributes[n].itemSize);
+    let vo = 0, io = 0; const nm = new THREE.Matrix3();
+    for (const o of G.list) {
+      const g = o.geometry, mw = rel.multiplyMatrices(inv, o.matrixWorld), cnt = g.attributes.position.count; nm.getNormalMatrix(mw);
+      for (const n of G.names) {
+        const a = g.attributes[n], sz = a.itemSize, d = arr[n], k = attrScale(a), get = [a.getX, a.getY, a.getZ, a.getW];
+        for (let i = 0; i < cnt; i++) {
+          if (n === 'position' || n === 'normal') {
+            v.set(a.getX(i) * k, a.getY(i) * k, a.getZ(i) * k);
+            if (n === 'position') v.applyMatrix4(mw); else v.applyMatrix3(nm).normalize();
+            d[(vo + i) * 3] = v.x; d[(vo + i) * 3 + 1] = v.y; d[(vo + i) * 3 + 2] = v.z;
+          } else for (let c = 0; c < sz; c++) d[(vo + i) * sz + c] = get[c].call(a, i) * k;
+        }
+      }
+      if (g.index) for (let i = 0; i < g.index.count; i++) idx[io++] = g.index.array[i] + vo; else for (let i = 0; i < cnt; i++) idx[io++] = vo + i;
+      vo += cnt;
+    }
+    for (const n of G.names) out.setAttribute(n, new THREE.BufferAttribute(arr[n], G.list[0].geometry.attributes[n].itemSize));
+    out.setIndex(new THREE.BufferAttribute(idx, 1)); out.computeBoundingSphere();
+    const mesh = new THREE.Mesh(out, G.m); mesh.castShadow = G.cast; mesh.receiveShadow = G.recv; if (target === scene) mesh.matrixAutoUpdate = false; target.add(mesh); added++;
+    for (const o of G.list) { o.visible = false; o.userData.merged = 1; removed++; }
+  }
+  // drop the now-hidden originals (keep any that still have visible children)
+  const gone = []; root.traverse(o => { if (o.userData.merged && !o.children.some(c => !c.userData.merged)) gone.push(o); });
+  for (const o of gone) o.parent && o.parent.remove(o);
+  return { removed, added };
+}
+const MERGED = mergeStatic(scene);
 let dayLayer = null, gates = [], dBoxes = [], cones = [], ZONES = [], MOD = MODS[0], PAL = PALETTES[0];
 const coneGeo = new THREE.ConeGeometry(0.28, 0.75, 10), coneMat = mat(0xff6a1a), coneBase = new THREE.BoxGeometry(0.6, 0.06, 0.6), bandMat = mat(0xffffff);
 function boxDist(o, x, z) { const cx = clamp(x, o.x - o.hx, o.x + o.hx), cz = clamp(z, o.z - o.hz, o.z + o.hz); return Math.hypot(x - cx, z - cz); }
@@ -1182,6 +1241,7 @@ function makeModelCar(T, c, ghost) {
     spin.attach(w); if (pad) cam.attach(pad);
     wheels.push({ pivot, spin, front, x: pivot.position.x, z: pivot.position.z });
   }
+  mergeStatic(m, body, Infinity); for (const w of wheels) mergeStatic(w.spin, w.spin, Infinity);
   // aero parts on top of the model
   const bb = new THREE.Box3().setFromObject(m), rz = bb.min.z, fz = bb.max.z;
   const dark = gm || new THREE.MeshStandardMaterial({ color: 0x141416, roughness: 0.45, metalness: 0.2 }), wingPaint = gm || get('p1' + c.paint, () => new THREE.MeshPhysicalMaterial({ color: c.paint, metalness: F[0], roughness: F[1], clearcoat: F[2] }));
@@ -1374,7 +1434,7 @@ addEventListener('keydown', e => {
   const k = e.key.toLowerCase(); keys[k] = true;
   if (k === ' ' || k.startsWith('arrow')) e.preventDefault();
   if (e.repeat) return;
-  if (k === 'c') cycleCam(); if (k === 'v') { if (mode === 'replay') replayStop(); else if (mode === 'free' || mode === 'results') replayStart(); } if (k === 'p') { if (photo) photoEnd(); else photoStart(); } if (k === 'escape') { if (photo) photoEnd(); else if (mode === 'replay') replayStop(); } if (k === 'r' && (mode === 'free' || mode === 'daily')) { if (mode === 'daily') startDaily(); else resetCar(); } if (k === 'm') toggleMute();
+  if (k === '`') { perfOn = !perfOn; $('perf').hidden = !perfOn; } if (k === 'c') cycleCam(); if (k === 'v') { if (mode === 'replay') replayStop(); else if (mode === 'free' || mode === 'results') replayStart(); } if (k === 'p') { if (photo) photoEnd(); else photoStart(); } if (k === 'escape') { if (photo) photoEnd(); else if (mode === 'replay') replayStop(); } if (k === 'r' && (mode === 'free' || mode === 'daily')) { if (mode === 'daily') startDaily(); else resetCar(); } if (k === 'm') toggleMute();
   if (k === 'e' || k === 'q') { if (!car.manual) setGearbox(true); shift(k === 'e' ? 1 : -1); }
 });
 addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
@@ -1901,6 +1961,39 @@ function refreshHome() {
   const pb = store.get('sl_dbest_' + DAY, 0);
   $('bTitle').textContent = "Today's leaderboard" + (pb ? ' · your best ' + fmt(pb) : '');
 }
+
+// ---------- tuning (garage): trade-offs only, so the daily board stays fair: no setting adds power ----------
+const TUNES = [
+  ['steer', 'Steering lock', 0.55, 0.85, 0.01, v => Math.round(v * 57.3) + '°', ['Calm', 'Quick']],
+  ['rear', 'Rear grip', -0.08, 0.08, 0.01, v => (v > 0 ? '+' : '') + Math.round(v * 100) + '%', ['Loose', 'Planted']],
+  ['lsd', 'Diff lock', 0.2, 0.95, 0.05, v => Math.round(v * 100) + '%', ['Open', 'Welded']],
+  ['bias', 'Brake bias', 0.55, 0.75, 0.01, v => Math.round(v * 100) + '% front', ['Rear', 'Front']],
+  ['fd', 'Gearing', 3.2, 4.2, 0.05, v => v.toFixed(2), ['Top speed', 'Acceleration']],
+  ['angle', 'Drift angle target', 0.6, 1.05, 0.01, v => Math.round(v * 57.3) + '°', ['Tidy', 'Extreme']],
+];
+const TUNE_DEF = { steer: PHYS.maxSteer, rear: 0, lsd: PHYS.lsdLock, bias: PHYS.brakeBias, fd: PHYS.finalDrive, angle: PHYS.driftMaxAngle };
+const GRIP0 = { f: PHYS.gripFront, r: PHYS.gripRear };
+let tune = Object.assign({}, TUNE_DEF, store.get('sl_tune', {}));
+function applyTune() {
+  for (const [k, , mn, mx] of TUNES) tune[k] = clamp(+tune[k] || TUNE_DEF[k], mn, mx);
+  PHYS.maxSteer = tune.steer; PHYS.gripRear = GRIP0.r + tune.rear; PHYS.gripFront = GRIP0.f - tune.rear * 0.5;
+  PHYS.lsdLock = tune.lsd; PHYS.brakeBias = tune.bias; PHYS.finalDrive = tune.fd; PHYS.driftMaxAngle = tune.angle;
+  store.set('sl_tune', tune);
+}
+applyTune();
+function tuneSection(sec, b) {
+  const o = sec('Tuning');
+  for (const [k, label, mn, mx, stp, show, ends] of TUNES) {
+    const w = document.createElement('label'); w.className = 'tune';
+    const top = document.createElement('div'); top.className = 'tt'; const nm = document.createElement('b'); nm.textContent = label; const val = document.createElement('span'); val.textContent = show(tune[k]); top.append(nm, val);
+    const r = document.createElement('input'); r.type = 'range'; r.id = 'tn-' + k; r.min = mn; r.max = mx; r.step = stp; r.value = tune[k];
+    const e = document.createElement('div'); e.className = 'te'; const e0 = document.createElement('span'), e1 = document.createElement('span'); e0.textContent = ends[0]; e1.textContent = ends[1]; e.append(e0, e1);
+    r.oninput = () => { tune[k] = +r.value; val.textContent = show(tune[k]); applyTune(); };
+    w.append(top, r, e); o.append(w);
+  }
+  const rb = document.createElement('button'); rb.textContent = 'Default setup'; rb.onclick = () => { tune = Object.assign({}, TUNE_DEF); applyTune(); renderGarage(); }; o.append(rb);
+  const n = document.createElement('p'); n.className = 'note'; n.textContent = 'Every setting is a trade-off, none adds power, so tuned runs still count on the daily board. Try it in free drive.'; o.append(n);
+}
 function renderGarage() {
   const L = levelInfo(xp).L, b = $('gBody'); b.textContent = '';
   const sec = title => { const s = document.createElement('div'); s.className = 'sec'; const h = document.createElement('h3'); h.textContent = title; const o = document.createElement('div'); o.className = 'opts'; s.append(h, o); b.append(s); return o; };
@@ -1948,6 +2041,7 @@ function renderGarage() {
     r.oninput = () => { cfg[k] = +r.value; rebuildCar(); };
     w.append(r); st.append(w);
   }
+  tuneSection(sec, b);
   const nl = document.createElement('p'); nl.className = 'note';
   const li = levelInfo(xp); nl.textContent = 'Level ' + li.L + ': ' + fmt(li.need - li.r) + ' XP to the next unlock. Earn XP from every daily run; personal bests and streaks earn more.';
   b.append(nl);
@@ -1983,6 +2077,16 @@ applyQuality(true); smokeRate = QUAL().smoke;
 let last = performance.now(), acc = 0, uiTick = 0;
 const camPos = new THREE.Vector3(8, 4, -10), camLook = new THREE.Vector3();
 const zeroI = { thr: 0, brk: 0, st: 0, hb: 0 };
+// ---------- performance overlay (` key or ?perf=1) ----------
+let perfOn = /[?&]perf=1/.test(location.search), perfF = 0, perfT = 0;
+renderer.info.autoReset = false;   // count the whole frame (scene, shadows, post passes)
+function perfTick(now) {
+  if (!perfOn) return; perfF++; if (now - perfT < 500) return;
+  const fps = perfF * 1000 / (now - perfT); perfF = 0; perfT = now;
+  const R = renderer.info, gl = renderer.getContext();
+  $('perf').hidden = false;
+  $('perf').textContent = `${fps.toFixed(0)} fps  ${GQ}  dpr ${renderer.getPixelRatio().toFixed(2)}\n${renderer.domElement.width}x${renderer.domElement.height}  ${renderer.capabilities.isWebGL2 ? 'WebGL2' : 'WebGL1'}\ncalls ${R.render.calls}  tris ${(R.render.triangles / 1000).toFixed(0)}k per frame\ngeo ${R.memory.geometries}  tex ${R.memory.textures}\ncar ${CARGLB.hi ? 'model' : 'procedural'}  textures ${TEX_ON ? 'photo' : 'off'}`;
+}
 // ---------- replays, TV cameras, photo mode, 9:16 clips ----------
 // The last 25 s of driving are kept at 30 Hz; a replay plays the car back from that ring with no physics.
 const REC_HZ = 30, REC_CAP = REC_HZ * 25, REC_K = 16;
@@ -2122,6 +2226,7 @@ function clipFrame() {
 }
 function frame(now) {
   requestAnimationFrame(frame);
+  renderer.info.reset();
   let dt = Math.min(0.05, (now - last) / 1000); last = now;
   const camDt = dt; if (photo) dt = 0;
   const playing = mode === 'daily' || mode === 'free', replaying = mode === 'replay';
@@ -2312,7 +2417,7 @@ function frame(now) {
   if (q.live) { if (skyFace === 0) skyU.uTime.value = now / 1000; renderSkyFace(skyFace); skyFace = (skyFace + 1) % 6; envClock += dt; if (envClock > 4 && skyFace === 0) { envClock = 0; refreshEnv(); } }
   beamU.uTime.value = now / 1000; beamU.uI.value = 0.25 + lampGlow * 1.1; poolMat.opacity = 0.05 + lampGlow * 0.22;
   fpsGuard(dt, playing);
-  renderFrame(playing || replaying ? car.sp : 0); afterRender();
+  renderFrame(playing || replaying ? car.sp : 0); afterRender(); perfTick(now);
 }
 // automatic fallback: if a run drops under ~40 fps on High, switch to Fast once
 let fpsT = 0, fpsN = 0, fpsDowned = false;
