@@ -125,7 +125,7 @@ Handling changes in this version:
 - The gearbox shifts up during a wheelspinning drift instead of bouncing off the rev limiter in first.
 - The chase camera follows the car's heading smoothly, at any frame rate.
 - Wheelbase and track match the new body (2.6 m, 1.58 m).
-- **Traction control** (Full assists; half-strength on Low, off on Off): while the car is gripping, rear wheelspin is held just under the tyre's limit, leaving room for cornering grip. Full gas with full lock now corners instead of spinning, which matters on phones where Gas is all-or-nothing. It switches off for 1.4 s after the handbrake and whenever the car is already sliding, so tapping E-brk starts a drift and the assist holds it.
+- **Traction control** (Full assists; half-strength on Low, off on Off): while the car is gripping, rear wheelspin is held a little past the tyre's limit (`tcSlip` in `PHYS`), leaving room for cornering grip. Gentle steering on full gas grips. Full lock above about 30 km/h switches it off, so the rear steps out into a power-over drift; centre the wheel to hold it and lift to straighten. It's also off for 1.4 s after the handbrake and whenever the car is already sliding. Rear grip is 1.0 (was 1.06).
 - The tyre is a smooth 64-sided tyre drawn in code. The model's own tyre was low-poly, so it rolled like an octagon and looked like it was wobbling. The model's rim stays, narrowed to a 27 cm drift tyre (31 cm on Widebody).
 
 Traction control only works below about 40 km/h, so the car can't spin from a standing start, but you can still start a slide on purpose.

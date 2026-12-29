@@ -1778,7 +1778,7 @@ const PHYS = {
   axleFront: 1.3, axleRear: 1.3, halfTrack: 0.79, frontWeight: 0.52,
   wheelRadius: 0.33, wheelInertia: 1.1, engineInertia: 0.22,
   // tyres: a Pacejka-style "magic formula" on combined, normalised slip
-  mu: 1.25, gripFront: 1.0, gripRear: 1.06,
+  mu: 1.25, gripFront: 1.0, gripRear: 1.0,
   peakSlipAngle: 0.15, peakSlipRatio: 0.13, shapeC: 1.62,
   lowSpeedLat: 3,                       // m/s floor for slip-angle maths (keeps parking stable)
   // engine and gearbox
@@ -1791,7 +1791,7 @@ const PHYS = {
   drag: 0.42, rollResist: 13,
   // steering and assists
   maxSteer: 0.72, steerRate: 3.2, steerReturn: 4.5, speedSteerFalloff: 0.05,
-  steeringAssist: true, tc: 1, counterSteerAssist: 0.65, launchControl: true, tractionSpeed: 11, // traction control below this speed (m/s) unless already sliding
+  steeringAssist: true, tc: 1, tcSlip: 0.3, // tcSlip: wheelspin traction control lets through (0 = none) counterSteerAssist: 0.65, launchControl: true, tractionSpeed: 11, // traction control below this speed (m/s) unless already sliding
   driftAssist: 1, driftMaxAngle: 0.9, yawDamping: 0.35, driftSustain: 6, // m/s² of push along the slide while on throttle // driftAssist 0 = no help holding a slide, 1 = full
 };
 const WHEELS = [{ b: PHYS.axleFront, a: -PHYS.halfTrack, front: 1 }, { b: PHYS.axleFront, a: PHYS.halfTrack, front: 1 }, { b: -PHYS.axleRear, a: -PHYS.halfTrack, front: 0 }, { b: -PHYS.axleRear, a: PHYS.halfTrack, front: 0 }];
@@ -1874,7 +1874,7 @@ function physStep(dt, I) {
     om += T / Ieff * (front ? P.wheelInertia / Ieff : 1) * dt;
     // traction control: while the car is gripping, keep rear wheelspin just under the tyre's peak, so full gas doesn't spin you.
     // Off for a moment after the handbrake and whenever the car is already sliding, so drifts still start and hold.
-    if (!front && P.tc > 0 && Tdrive > 0 && !(car.tcHold > 0) && bs0 < 0.14 && vl > -1) { const na0 = Math.atan2(vt, Math.max(Math.abs(vl), P.lowSpeedLat)) / P.peakSlipAngle, lim = (vl + P.peakSlipRatio * (Math.sqrt(Math.max(0.02, 0.8 - na0 * na0)) + (1 - P.tc) * 1.5) * Math.max(Math.abs(vl), 4)) / P.wheelRadius; if (om > lim) om = lim; }
+    if (!front && P.tc > 0 && Tdrive > 0 && !(car.tcHold > 0) && bs0 < 0.14 && !(Math.abs(I.st) > 0.85 && sp > 9) && vl > -1) { const na0 = Math.atan2(vt, Math.max(Math.abs(vl), P.lowSpeedLat)) / P.peakSlipAngle, lim = (vl + P.peakSlipRatio * (Math.sqrt(Math.max(0.02, 0.8 - na0 * na0)) + P.tcSlip + (1 - P.tc) * 1.5) * Math.max(Math.abs(vl), 4)) / P.wheelRadius; if (om > lim) om = lim; }
     let bT = brk * P.brakeTorque * (front ? P.brakeBias : 1 - P.brakeBias) / 2;
     if (!front && I.hb) bT += P.handbrakeTorque / 2;
     if (bT > 0) { const dOm = bT / (front ? P.wheelInertia : Ieff) * dt; om = Math.abs(om) <= dOm ? 0 : om - Math.sign(om) * dOm; }
