@@ -54,7 +54,8 @@ Written by hand in `docs/index.html` (three.js r128's UMD build has no EffectCom
 - `?post=0` turns the whole chain off (for debugging).
 
 ### Real assets
-- **Car:** "Car Concept" by Eric Chadwick / Darmstadt Graphics Group, based on a CC0 model by Unity Fan, from the Khronos glTF Sample Assets, licensed CC BY 4.0. It was modified with glTF Transform: interior, wipers, plate and logos removed, and the mesh reduced from 213k to 76k triangles. The see-through ghosts use a 10k-triangle copy. Files: `docs/assets/car/car.glb` (3.2 MB) and `car-lod.glb` (0.2 MB). The procedural car is the fallback if the model fails to load (`?car=0` forces it).
+- **Car:** an original late-80s/90s style rear-drive drift coupe, built in code (`driftBody` in `docs/index.html`). The body is one lofted surface: cross-sections along the car, each a spline from the underside round to the roof, with the wheel arches pulled into clean curves. Glass, trim, stripes, roof and bonnet are regions of that surface; the lights, grille and diffuser are thin panels that follow the nose and tail. About 25k triangles; the see-through ghosts use a lighter build. Options: body kit (stock, street with lip and skirts, widebody with wider flares and track), wings, stripes, roof colour.
+- **Wheels:** from "Car Concept" by Eric Chadwick / Darmstadt Graphics Group, based on a CC0 model by Unity Fan, from the Khronos glTF Sample Assets, CC BY 4.0. Cut down with glTF Transform to one wheel (`docs/assets/car/wheels.glb`, 0.7 MB), mirrored and scaled for all four. Simple wheels are drawn in code until it loads (`?car=0` keeps them).
 - **Textures:** CC0 from Poly Haven, at 1k: asphalt_02 (road and lot, with paint lines and rubber drawn in the shader), cliff_side (triplanar on the mesas), gravelly_sand (desert floor, at two scales so it doesn't tile) and brushed_concrete (walls and stands). Each photo is divided by its own average colour, so it adds detail without changing the palette. `?tex=0` turns them off.
 - Credits page: `docs/credits.html`.
 
@@ -75,10 +76,12 @@ Written by hand in `docs/index.html` (three.js r128's UMD build has no EffectCom
 The garage has a Tuning section with six settings: steering lock, rear grip balance, diff lock, brake bias, gearing and the drift-angle target. Each one trades something away and none adds power, so tuned runs still count on the daily board. The setup is saved in `sl_tune`.
 
 ## Performance
-- Static scenery is merged by material when the page loads (`mergeStatic`), as are the model car's rigid parts and each wheel. The chase view went from about 480 to about 250 draw calls per frame.
-- The see-through ghosts use the 10k-triangle car.
+- **Dynamic resolution:** every 1.5 s of driving the game checks the frame rate. Below 50 fps it renders fewer pixels (down to about half), and it climbs back when there is headroom. A size that was just too slow isn't retried for 20 s, so it doesn't flicker. Below 34 fps on High it switches to Fast once.
+- **No slow motion:** physics runs at a fixed 120 Hz and catches up on slow frames (up to 0.1 s each), so a phone at 15 fps still drives in real time.
+- Static scenery is merged by material when the page loads (`mergeStatic`), as is each wheel. The chase view went from about 480 to about 250 draw calls per frame.
+- The car body is about 25k triangles (the old model was 76k), and the see-through ghosts use a lighter build of the same body.
 - Press **`** (backtick) or add `?perf=1` to the URL to show fps, resolution, draw calls, triangles and texture count.
-- Quality fallback levels: High; Fast (dpr up to 1.5, which drops to 1 on its own if fps stays below 45); `?tex=0` (procedural textures); `?car=0` (procedural car); `?post=0` (no post-processing).
+- Quality fallback levels: High; Fast (dpr up to 1.5); `?tex=0` (procedural textures); `?car=0` (code-drawn wheels); `?post=0` (no post-processing).
 
 ## Sound, kerbs and lights
 - **Engine:** synthesised from the rpm, with no samples:
@@ -100,5 +103,12 @@ Players pick an assist level in the menu:
 - **Full:** the drift assist holds the slide angle. Steer into the slide for more angle, centre the wheel to hold it, counter-steer or lift to straighten. Counter-steer assist and speed-sensitive steering are on.
 - **Low:** half as much help.
 - **Off:** raw tyre physics.
+
+Handling changes in this version:
+- Counter-steering now straightens the car without snapping it into a slide the other way. You can still flick into a transition by holding the opposite lock with the throttle on.
+- More steering at speed, and a little more push to hold speed through a long drift.
+- The gearbox shifts up during a wheelspinning drift instead of bouncing off the rev limiter in first.
+- The chase camera follows the car's heading smoothly, at any frame rate.
+- Wheelbase and track match the new body (2.6 m, 1.58 m).
 
 Traction control only works below about 40 km/h, so the car can't spin from a standing start, but you can still start a slide on purpose.
