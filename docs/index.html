@@ -436,7 +436,7 @@ function applyPalette(p) {
   scene.fog.color.set(p.fog); sunL.color.set(p.sun); hemi.color.set(p.hemi);
   sunL.intensity = 0.7 + Math.sin(e) * 0.8;
   lampGlow = 1 - clamp((Math.sin(e) - 0.08) / 0.5, 0, 1);
-  compU.uExpo.value = EXPO[p.name] ?? 1;
+  compU.uExpo.value = EXPO[p.name] ?? 1; headSpot.intensity = HEADL[p.name] ?? 1;
   renderSkyAll(); refreshEnv();
 }
 let lampGlow = 0, skyFace = 0, envClock = 0;
@@ -1043,7 +1043,15 @@ function setupDay() {
   for (const c of cones) dayLayer.add(c.g);
   refreshHome();
 }
-let lights = [], ROAD = [];
+let lights = [], ROAD = [], KERBS = [];
+// is a point on a kerb strip (1.4 m wide)?
+function onKerb(x, z) {
+  for (const k of KERBS) {
+    const dx = k.bx - k.ax, dz = k.bz - k.az, L2 = dx * dx + dz * dz || 1, u = clamp(((x - k.ax) * dx + (z - k.az) * dz) / L2, 0, 1);
+    if (Math.hypot(x - k.ax - dx * u, z - k.az - dz * u) < 0.7) return true;
+  }
+  return false;
+}
 const roadTex = (() => {
   const cv = document.createElement('canvas'); cv.width = 128; cv.height = 256; const c = cv.getContext('2d');
   c.fillStyle = '#2a292c'; c.fillRect(0, 0, 128, 256);
@@ -1080,6 +1088,7 @@ function buildTrack(pts, loop, W, R) {
   const road = new THREE.Mesh(geo, roadM);
   road.receiveShadow = true; dayLayer.add(road);
   // kerbs on the inside of every corner
+  KERBS = [];
   const cp = [], cc = [], red = new THREE.Color(0xd8402c), white = new THREE.Color(0xf4f1ea), K = 4;
   for (let i = 0; i < M; i++) {
     const ia = loop ? (i - K + M) % M : i - K, ib = loop ? (i + K) % M : i + K; if (ia < 0 || ib >= M) continue;
@@ -1089,6 +1098,7 @@ function buildTrack(pts, loop, W, R) {
     const s = ang > 0 ? 1 : -1, q0 = nrm[i], q1 = nrm[j], o0 = RW / 2 - 0.3, o1 = RW / 2 + 1.1, y = 0.03;
     const A = [P[i].x + q0.x * o0 * s, P[i].z + q0.z * o0 * s], B = [P[i].x + q0.x * o1 * s, P[i].z + q0.z * o1 * s], C = [P[j].x + q1.x * o0 * s, P[j].z + q1.z * o0 * s], D = [P[j].x + q1.x * o1 * s, P[j].z + q1.z * o1 * s];
     cp.push(A[0], y, A[1], B[0], y, B[1], C[0], y, C[1], B[0], y, B[1], D[0], y, D[1], C[0], y, C[1]);
+    KERBS.push({ ax: (A[0] + B[0]) / 2, az: (A[1] + B[1]) / 2, bx: (C[0] + D[0]) / 2, bz: (C[1] + D[1]) / 2 });
     const col = (i >> 1) & 1 ? red : white; for (let k = 0; k < 6; k++) cc.push(col.r, col.g, col.b);
   }
   if (cp.length) { const kg = new THREE.BufferGeometry(); kg.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3)); kg.setAttribute('color', new THREE.Float32BufferAttribute(cc, 3)); kg.computeVertexNormals(); const km = new THREE.Mesh(kg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); km.receiveShadow = true; dayLayer.add(km); }
@@ -1317,7 +1327,10 @@ function makeCar(c, ghost) {
   return { root, body, wheels, tail: ghost ? null : tail };
 }
 let CAR = null;
-function rebuildCar() { if (CAR) scene.remove(CAR.root); CAR = makeCar(cfg); scene.add(CAR.root); store.set('sl_cfg', cfg); }
+// headlights really light the road (strongest at dusk); one spot keeps the shader cost low
+const HEADL = { 'Golden hour': 0.9, 'High noon': 0, 'Pink dusk': 2.6 };
+const headSpot = new THREE.SpotLight(0xfff1d6, 0, 55, 0.5, 0.65, 1.4); headSpot.position.set(0, 0.7, 2.3); headSpot.target.position.set(0, 0, 16);
+function rebuildCar() { if (CAR) scene.remove(CAR.root); CAR = makeCar(cfg); CAR.root.add(headSpot, headSpot.target); scene.add(CAR.root); store.set('sl_cfg', cfg); }
 
 // ---------- effects ----------
 const MAXSEG = 6000, skidPos = new Float32Array(MAXSEG * 18), skidGeo = new THREE.BufferGeometry();
@@ -1457,17 +1470,65 @@ addEventListener('pointerup', () => drag = null);
 // ---------- audio ----------
 let actx = null, eng, eng2, engGain, sqGain, sqFilt, muted = store.get('sl_mute', false);
 $('bMute').textContent = muted ? 'Sound off' : 'Sound on';
+
+// ---------- engine sound: synthesised from the rpm, no samples ----------
+// 4-cylinder firing frequency (rpm/30) drives three detuned oscillators through a throttle-dependent waveshaper and
+// a low-pass that opens with revs; plus intake noise, a turbo whistle, crackles on lift-off and a blow-off on upshifts.
+let ENG = null;
+function makeEngine(ac, dest) {
+  const E = { ac, boost: 0, thr: 0, gear: 1, rpm: 900, crackle: 0 };
+  E.out = ac.createGain(); E.out.gain.value = 0; E.out.connect(dest);
+  E.lp = ac.createBiquadFilter(); E.lp.type = 'lowpass'; E.lp.Q.value = 0.9; E.lp.frequency.value = 600;
+  E.pre = ac.createGain(); E.pre.gain.value = 1;
+  E.shape = ac.createWaveShaper(); const N = 1024, c = new Float32Array(N); for (let i = 0; i < N; i++) { const x = i / (N - 1) * 2 - 1; c[i] = Math.tanh(x * 2.6) / Math.tanh(2.6); } E.shape.curve = c; E.shape.oversample = '2x';
+  E.am = ac.createGain(); E.am.gain.value = 0.75;
+  E.pre.connect(E.shape); E.shape.connect(E.am); E.am.connect(E.lp); E.lp.connect(E.out);
+  const osc = (type, mul, vol) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; g.gain.value = vol; o.connect(g); g.connect(E.pre); o.start(); return { o, mul }; };
+  E.osc = [osc('sawtooth', 1, 0.5), osc('square', 0.5, 0.35), osc('sawtooth', 2.003, 0.18), osc('triangle', 0.25, 0.22)];
+  // firing-pulse throb
+  E.lfo = ac.createOscillator(); E.lfo.type = 'sine'; E.lfoG = ac.createGain(); E.lfoG.gain.value = 0.25; E.lfo.connect(E.lfoG); E.lfoG.connect(E.am.gain); E.lfo.start();
+  // intake / induction noise
+  const ns = ac.createBufferSource(); ns.buffer = ac.noise; ns.loop = true;
+  E.inF = ac.createBiquadFilter(); E.inF.type = 'bandpass'; E.inF.Q.value = 1.2; E.inG = ac.createGain(); E.inG.gain.value = 0;
+  ns.connect(E.inF); E.inF.connect(E.inG); E.inG.connect(E.out); ns.start();
+  // turbo
+  E.tb = ac.createOscillator(); E.tb.type = 'sine'; E.tbG = ac.createGain(); E.tbG.gain.value = 0; E.tb.connect(E.tbG); E.tbG.connect(dest); E.tb.start();
+  return E;
+}
+function engineNoise(E, t0, dur, f0, f1, vol, q = 1.5, type = 'bandpass') {
+  const ac = E.ac, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = ac.noise; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t0); f.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
+  g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + Math.min(0.012, dur / 4)); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  s.connect(f); f.connect(g); g.connect(ac.master); s.start(t0, Math.random()); s.stop(t0 + dur + 0.02);
+}
+function engineUpdate(E, at, rpm, thr, on, gear, dt) {
+  const rn = clamp((rpm - PHYS.idleRpm) / (PHYS.redline - PHYS.idleRpm), 0, 1), fire = rpm / 30;
+  const wob = 1 + Math.sin(at * 7.3) * 0.004 * (1 - rn);              // idle unevenness
+  for (const { o, mul } of E.osc) o.frequency.setTargetAtTime(fire * mul * wob, at, 0.03);
+  E.lfo.frequency.setTargetAtTime(fire * 0.5, at, 0.03);
+  E.thr += ((on ? thr : 0) - E.thr) * Math.min(1, dt * 10);
+  E.pre.gain.setTargetAtTime(0.6 + E.thr * 2.2 + rn * 0.8, at, 0.04);           // harder drive = rougher tone under load
+  E.lp.frequency.setTargetAtTime(380 + rn * 2600 + E.thr * 1300, at, 0.05);
+  E.out.gain.setTargetAtTime(on ? 0.06 + E.thr * 0.065 + rn * 0.04 : 0.014, at, 0.08);
+  E.inF.frequency.setTargetAtTime(500 + rpm * 0.25, at, 0.05); E.inG.gain.setTargetAtTime(on ? E.thr * (0.01 + rn * 0.03) : 0, at, 0.06);
+  E.boost += ((on && thr ? rn : 0) - E.boost) * Math.min(1, dt * (thr ? 1.6 : 6));
+  E.tb.frequency.setTargetAtTime(1800 + E.boost * 4200, at, 0.05); E.tbG.gain.setTargetAtTime(on ? E.boost * E.boost * 0.012 : 0, at, 0.05);
+  if (!on) { E.gear = gear; E.rpm = rpm; return; }
+  // lift-off at high revs: a few exhaust crackles
+  if (E.lastThr && !thr && rpm > 4200) E.crackle = 0.45 + rn * 0.5;
+  if (E.crackle > 0) { E.crackle -= dt; if (Math.random() < dt * 14) engineNoise(E, at + Math.random() * 0.02, 0.04 + Math.random() * 0.05, 900 + Math.random() * 1400, 300, 0.05 + Math.random() * 0.07, 0.8); }
+  // upshift under load: brief ignition cut and a blow-off hiss
+  if (gear > E.gear && E.gear > 0 && E.boost > 0.25) { engineNoise(E, at, 0.38, 3200, 700, 0.02 + E.boost * 0.05, 0.7); E.out.gain.setValueAtTime(0.02, at); E.boost *= 0.3; }
+  E.gear = gear; E.rpm = rpm; E.lastThr = thr;
+}
 function initAudio() {
   if (actx) { actx.resume?.(); return; }
   try {
     actx = new (window.AudioContext || window.webkitAudioContext)();
     const master = actx.createGain(); master.gain.value = muted ? 0 : 0.5; master.connect(actx.destination); actx.master = master;
-    const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900;
-    engGain = actx.createGain(); engGain.gain.value = 0.02;
-    eng = actx.createOscillator(); eng.type = 'sawtooth'; eng2 = actx.createOscillator(); eng2.type = 'square';
-    eng.connect(lp); eng2.connect(lp); lp.connect(engGain); engGain.connect(master); eng.start(); eng2.start();
     const n = actx.createBuffer(1, actx.sampleRate * 2, actx.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     actx.noise = n;
+    ENG = makeEngine(actx, master); engGain = ENG.out;
     const src = actx.createBufferSource(); src.buffer = n; src.loop = true;
     sqFilt = actx.createBiquadFilter(); sqFilt.type = 'bandpass'; sqFilt.frequency.value = 1700; sqFilt.Q.value = 6;
     sqGain = actx.createGain(); sqGain.gain.value = 0; src.connect(sqFilt); sqFilt.connect(sqGain); sqGain.connect(master); src.start();
@@ -1492,6 +1553,7 @@ function toggleMute() { muted = !muted; store.set('sl_mute', muted); $('bMute').
 
 // ---------- game state ----------
 const car = { x: 0, z: -20, h: 0, vx: 0, vz: 0, w: 0, steer: 0, T: 1, slip: 0, sp: 0, vf: 0, roll: 0, pitch: 0, px: 0, pz: -20 };
+let kerbT = 0, kerbWas = 0;
 let mode = 'menu', t = 0, count = 0, score = 0, combo = 0, mult = 1, driftT = 0, idle = 0, shake = 0, camMode = 0, tierI = -1, nextGate = 0, gateStreak = 0, fovKick = 0;
 let run = null, rec = [], recT = 0, freeBest = 0, ghostPos = null, pend = { close: 0, trans: 0, tandem: 0 }, lastSign = 0, lastDriftAt = -9, tandemOn = false, lastShare = null;
 const CAMS = [{ n: 'Chase', d: 8.5, h: 3.3, look: 1.2 }, { n: 'Far chase', d: 15, h: 7, look: 0.5 }, { n: 'Bumper', car: [0, 0.55, 2.5] }, { n: 'Hood', car: [0, 1.08, 1.15] }, { n: 'Top down', d: 0.01, h: 42, look: 0, top: 1 }];
@@ -2321,6 +2383,13 @@ function frame(now) {
   }
 
   const sliding = (playing || replaying) && !photo && (drifting || (I.hb && car.sp > 4));
+  {   // kerbs: rumble, a little camera shake and a body bounce
+    let on = 0; if ((playing || replaying) && !photo && car.sp > 3 && KERBS.length) { const c0 = Math.cos(car.h), s0 = Math.sin(car.h); for (const wl of CAR.wheels) if (onKerb(car.x + wl.x * c0 + wl.z * s0, car.z - wl.x * s0 + wl.z * c0)) on++; }
+    kerbT = on ? kerbT + dt * car.sp / 0.6 : 0;
+    if (on) { CAR.body.position.y = (cfg.height || 0) + Math.abs(Math.sin(kerbT * Math.PI)) * 0.018 * Math.min(1, car.sp / 15); if (camMode !== 4) shake = Math.max(shake, 0.05 + on * 0.02); if (ENG && Math.floor(kerbT) !== Math.floor(kerbT - dt * car.sp / 0.6)) engineNoise(ENG, actx.currentTime, 0.05, 160, 70, 0.05 + on * 0.02, 0.7, 'lowpass'); }
+    if (!on && kerbWas) CAR.body.position.y = cfg.height || 0;
+    kerbWas = on;
+  }
   const cs = Math.cos(car.h), sn = Math.sin(car.h);
   for (let i = 0; i < 2; i++) {
     const wl = C.wheels[2 + i], wx = car.x + wl.x * cs + wl.z * sn, wz = car.z - wl.x * sn + wl.z * cs, p = { x: wx, z: wz };
@@ -2384,9 +2453,8 @@ function frame(now) {
   sunL.position.set(car.x + SUN.x * 110, SUN.y * 110, car.z + SUN.z * 110); sunL.target.position.set(car.x, 0, car.z);
 
   if (actx && engGain) {
-    const rn = ((car.rpm || PHYS.idleRpm) - PHYS.idleRpm) / (PHYS.redline - PHYS.idleRpm), f = 48 + rn * 150, at = actx.currentTime;
-    eng.frequency.setTargetAtTime(f, at, 0.05); eng2.frequency.setTargetAtTime(f * 0.5, at, 0.05);
-    engGain.gain.setTargetAtTime((playing || replaying) && !photo ? 0.06 + (I.thr ? 0.07 : 0) : 0.015, at, 0.1);
+    const at = actx.currentTime;
+    engineUpdate(ENG, at, car.rpm || PHYS.idleRpm, I.thr ? 1 : 0, (playing || replaying) && !photo, car.gear, dt);
     sqGain.gain.setTargetAtTime(sliding ? Math.min(0.12, slipDeg / 350 + 0.03) : 0, at, 0.05);
     sqFilt.frequency.setTargetAtTime(1300 + car.sp * 15, at, 0.1);
   }

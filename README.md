@@ -80,6 +80,15 @@ The garage has a Tuning section with six settings: steering lock, rear grip bala
 - Press **`** (backtick) or add `?perf=1` to the URL to show fps, resolution, draw calls, triangles and texture count.
 - Quality fallback levels: High; Fast (dpr up to 1.5, which drops to 1 on its own if fps stays below 45); `?tex=0` (procedural textures); `?car=0` (procedural car); `?post=0` (no post-processing).
 
+## Sound, kerbs and lights
+- **Engine:** synthesised from the rpm, with no samples:
+  - three detuned oscillators at the 4-cylinder firing frequency, plus a sub layer, through a waveshaper that drives harder under throttle;
+  - a low-pass filter that opens with revs, and a firing-pulse throb;
+  - intake noise, and a turbo whistle that spools with load;
+  - exhaust crackles when you lift off above 4,200 rpm, and an ignition cut with a blow-off hiss on upshifts.
+- **Kerbs:** riding a kerb gives a low rumble, a little camera shake and a body bounce.
+- **Headlights:** a spotlight on the car lights the road, brightest at Pink dusk and off at High noon.
+
 ## Driving physics
 
 The car uses a four-wheel tyre model: each tyre has a simplified Pacejka "magic formula" curve on combined slip, with weight transfer, an engine torque curve, a six-speed gearbox (automatic, or manual with Q / E), a limited-slip rear differential and a handbrake that locks the rear wheels. It runs at 120 Hz with four sub-steps.
