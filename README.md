@@ -72,6 +72,15 @@ Written by hand in `docs/index.html` (three.js r128's UMD build has no EffectCom
 - **Photo mode (P):** freezes time. Drag to orbit, pinch or scroll to zoom, change the lens, then save a PNG. On phones it opens the share sheet.
 - **9:16 clip (*Save 9:16 clip*):** plays the last 15 s and records it at 720×1280 with MediaRecorder: a centre crop with the game title, the run's score and the site address, plus the game audio. It saves as MP4 where the browser supports it (Safari, recent Chrome), otherwise as WebM.
 
+## Vinyls
+Garage → Vinyl, coloured by the accent swatch. They're drawn in the paint shader from the body's own coordinates, so the body needs no UV map:
+- **Race number** (Lv 2): a number board on each door. The number comes from your driver name.
+- **Fade** (Lv 3): paint fades to the accent colour toward the tail.
+- **Two-tone lower** (Lv 4), **Slash** (Lv 6) and **Camo shards** (Lv 8).
+
+## Gravel traps
+The outsides of the tighter corners get gravel run-off, kept clear of other parts of the road, the outer scoring zones and the start. On gravel each tyre has about 60% grip and the car is dragged down; it throws dust, rumbles and shakes the camera.
+
 ## Tuning
 The garage has a Tuning section with six settings: steering lock, rear grip balance, diff lock, brake bias, gearing and the drift-angle target. Each one trades something away and none adds power, so tuned runs still count on the daily board. The setup is saved in `sl_tune`.
 
