@@ -16,6 +16,8 @@ Plain HTML and JavaScript, no build step. Everything that gets served is in `doc
 - **GitHub Pages:** repo **Settings → Pages → Deploy from a branch → main / docs**.
 - **Cloudflare Pages / Netlify / Vercel:** import the repo and set the output directory to `docs` (no build command).
 
+The public scoreboard is `docs/board.html` (sidewaysdrifter.com/board.html): today's and yesterday's top 100, read straight from the `scores` table with the publishable key.
+
 Then set `shareUrl` in `docs/config.js` to the live address (it is `https://sidewaysdrifter.com/`; `docs/CNAME` holds the custom domain for GitHub Pages), so share cards link to it.
 
 ### 3. Before you post anywhere

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Today's board · Sideways Drifter</title>
+<meta property="og:title" content="Sideways Drifter: today's leaderboard">
+<meta property="og:description" content="Everyone drives the same course each day. See who's on top.">
+<meta property="og:image" content="https://sidewaysdrifter.com/og.png">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#141110;color:#f4efe9;font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;padding:max(20px,env(safe-area-inset-top)) 16px 40px}
+main{max-width:640px;margin:0 auto}
+h1{font:italic 900 clamp(30px,8vw,44px)/1 system-ui,sans-serif;margin:8px 0 2px;letter-spacing:-.5px}
+h1 b{color:#ff4b2b}
+.sub{color:#b9aea4;margin:6px 0 18px}
+.days{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.days button{background:#24201d;color:#f4efe9;border:1px solid #3a332e;border-radius:999px;padding:8px 14px;font:600 14px system-ui;cursor:pointer}
+.days button.on{background:#ff4b2b;border-color:#ff4b2b}
+table{width:100%;border-collapse:collapse}
+th{font:600 12px system-ui;text-transform:uppercase;letter-spacing:.06em;color:#8f857c;text-align:left;padding:6px 8px}
+td{padding:11px 8px;border-top:1px solid #2a2522;vertical-align:middle}
+td.n{width:40px;color:#8f857c;font-variant-numeric:tabular-nums}
+td.s{text-align:right;font:700 17px system-ui;font-variant-numeric:tabular-nums}
+tr.top td.n{color:#ffc35a;font-weight:800}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:9px;vertical-align:-1px;border:1px solid rgba(255,255,255,.25)}
+.m{font:700 11px system-ui;padding:2px 7px;border-radius:999px;margin-left:8px;vertical-align:2px}
+.m0{background:#8a5a33}.m1{background:#8f969c;color:#111}.m2{background:#ffc35a;color:#2a1c00}.m3{background:#bfe6ff;color:#0b2233}
+.lv{color:#8f857c;font-size:13px;margin-left:6px}
+.note{color:#b9aea4;padding:24px 8px;text-align:center}
+.cta{display:block;margin:24px auto 0;max-width:340px;text-align:center;background:#ff4b2b;color:#fff;text-decoration:none;font:800 18px system-ui;padding:15px;border-radius:14px}
+footer{margin-top:22px;text-align:center;color:#8f857c;font-size:13px}footer a{color:#b9aea4}
+</style></head>
+<body><main>
+<h1>SIDEWAYS <b>DRIFTER</b></h1>
+<p class="sub" id="sub">Today's leaderboard</p>
+<div class="days" id="days"></div>
+<table><thead><tr><th>#</th><th>Driver</th><th style="text-align:right">Score</th></tr></thead><tbody id="rows"><tr><td colspan="3" class="note">Loading…</td></tr></tbody></table>
+<a class="cta" href="./">Race today's course</a>
+<footer>Scores reset at midnight UTC. Best ranked run per driver. <a href="privacy.html">Privacy</a></footer>
+</main>
+<script src="config.js"></script>
+<script>
+const CFG = window.SL_CONFIG || {}, MEDALS = ['Bronze', 'Silver', 'Gold', 'Platinum'];
+const day = o => new Date(Date.now() + o * 864e5).toISOString().slice(0, 10);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = n => Number(n).toLocaleString('en-US');
+const pick = [['Today', 0], ['Yesterday', -1]];
+const D = document.getElementById('days'), R = document.getElementById('rows'), SUB = document.getElementById('sub');
+let cur = 0;
+function tabs() { D.innerHTML = pick.map(([t, o]) => `<button class="${o === cur ? 'on' : ''}" data-o="${o}">${t}</button>`).join(''); D.querySelectorAll('button').forEach(b => b.onclick = () => { cur = +b.dataset.o; load(); }); }
+async function load() {
+  tabs(); const d = day(cur);
+  SUB.textContent = (cur ? "Yesterday's" : "Today's") + ' leaderboard · ' + new Date(d + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+  if (!CFG.url || !CFG.anonKey) { R.innerHTML = '<tr><td colspan="3" class="note">The leaderboard is not connected yet.</td></tr>'; return; }
+  R.innerHTML = '<tr><td colspan="3" class="note">Loading…</td></tr>';
+  try {
+    const r = await fetch(`${CFG.url}/rest/v1/scores?select=nickname,score,medal,color,level&day=eq.${d}&order=score.desc&limit=100`, { headers: { apikey: CFG.anonKey } });
+    if (!r.ok) throw new Error(r.status);
+    const L = await r.json();
+    if (!L.length) { R.innerHTML = `<tr><td colspan="3" class="note">No scores yet${cur ? '' : ' today. Be the first'}.</td></tr>`; return; }
+    R.innerHTML = L.map((x, i) => `<tr class="${i < 3 ? 'top' : ''}"><td class="n">${i + 1}</td><td><span class="dot" style="background:${/^#[0-9a-f]{6}$/i.test(x.color || '') ? x.color : '#888'}"></span>${esc(x.nickname)}${x.medal >= 0 ? `<span class="m m${x.medal}">${MEDALS[x.medal]}</span>` : ''}<span class="lv">Lv ${x.level || 1}</span></td><td class="s">${fmt(x.score)}</td></tr>`).join('');
+  } catch (e) { R.innerHTML = '<tr><td colspan="3" class="note">Could not load the board. Try again in a moment.</td></tr>'; }
+}
+load(); setInterval(() => { if (!document.hidden) load(); }, 60000);
+</script>
+</body></html>
