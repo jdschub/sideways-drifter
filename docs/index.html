@@ -1738,7 +1738,20 @@ function setPanels(which) {
   $('menu').style.display = which === 'results' ? 'none' : '';
 }
 function goHome() { mode = 'menu'; refreshHome(); setPanels('home'); }
-function startDaily() {
+// ---------- visitor counts (supabase/analytics.sql): random per-browser ID, page, source, phone or not, played or not ----------
+function visit(page, played) {
+  try {
+    const C = window.SL_CONFIG || {}; if (!C.url || !C.anonKey) return;
+    let v = localStorage.getItem('sl_vid');
+    if (!v) { v = (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = crypto.getRandomValues(new Uint8Array(1))[0] & 15; return (c === 'x' ? r : (r & 3) | 8).toString(16); })); localStorage.setItem('sl_vid', v); }
+    const q = new URLSearchParams(location.search); let ref = q.get('utm_source') || q.get('ref') || '';
+    if (!ref && document.referrer) { try { const h = new URL(document.referrer).hostname; if (h && h !== location.hostname) ref = h.replace(/^www\./, ''); } catch (e) {} }
+    fetch(C.url + '/rest/v1/rpc/log_visit', { method: 'POST', keepalive: true, headers: { apikey: C.anonKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_visitor: v, p_page: page, p_ref: ref || null, p_mobile: matchMedia('(pointer:coarse)').matches, p_played: !!played }) }).catch(() => {});
+  } catch (e) {}
+}
+let visitPlayed = false; const visitPlay = () => { if (!visitPlayed) { visitPlayed = true; visit('game', true); } };
+function startDaily() { visitPlay();
   initAudio(); if (DAY !== utcDay()) setupDay();
   mode = 'daily'; t = 0; count = 3.5; score = 0; nextGate = 0; resetCar(); resetCourse(); clearSkids();
   const tries = triesUsed();
@@ -1747,7 +1760,7 @@ function startDaily() {
   rec = []; recT = 0; recClear(); run.gateT = []; run.overtakes = 0; setPanels(null); pickGhost(); $('pos').textContent = '';
   $('timeLbl').textContent = 'Time'; $('scoreLbl').textContent = 'Score';
 }
-function startFree() { initAudio(); recClear(); mode = 'free'; score = 0; run = null; resetCar(); resetCourse(); clearSkids(); setPanels(null); clearGhosts(); $('pos').textContent = ''; $('timeLbl').textContent = 'Best combo'; $('scoreLbl').textContent = 'Free drive'; }
+function startFree() { visitPlay(); initAudio(); recClear(); mode = 'free'; score = 0; run = null; resetCar(); resetCourse(); clearSkids(); setPanels(null); clearGhosts(); $('pos').textContent = ''; $('timeLbl').textContent = 'Best combo'; $('scoreLbl').textContent = 'Free drive'; }
 function openGarage() { if (mode === 'daily' || mode === 'free') resetCar(); mode = 'garage'; renderGarage(); setPanels('garage'); }
 
 // ---------- physics ----------
@@ -2697,7 +2710,7 @@ function boot(d) {
   requestAnimationFrame(frame);
   initOnline();
 }
-boot({});
+boot({}); visit('game');
 loadCarModels();
 }
 </script>

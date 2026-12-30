@@ -59,6 +59,19 @@ async function load() {
     R.innerHTML = L.map((x, i) => `<tr class="${i < 3 ? 'top' : ''}"><td class="n">${i + 1}</td><td><span class="dot" style="background:${/^#[0-9a-f]{6}$/i.test(x.color || '') ? x.color : '#888'}"></span>${esc(x.nickname)}${x.medal >= 0 ? `<span class="m m${x.medal}">${MEDALS[x.medal]}</span>` : ''}<span class="lv">Lv ${x.level || 1}</span></td><td class="s">${fmt(x.score)}</td></tr>`).join('');
   } catch (e) { R.innerHTML = '<tr><td colspan="3" class="note">Could not load the board. Try again in a moment.</td></tr>'; }
 }
+// ---------- visitor counts (supabase/analytics.sql): random per-browser ID, page, source, phone or not, played or not ----------
+function visit(page, played) {
+  try {
+    const C = window.SL_CONFIG || {}; if (!C.url || !C.anonKey) return;
+    let v = localStorage.getItem('sl_vid');
+    if (!v) { v = (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = crypto.getRandomValues(new Uint8Array(1))[0] & 15; return (c === 'x' ? r : (r & 3) | 8).toString(16); })); localStorage.setItem('sl_vid', v); }
+    const q = new URLSearchParams(location.search); let ref = q.get('utm_source') || q.get('ref') || '';
+    if (!ref && document.referrer) { try { const h = new URL(document.referrer).hostname; if (h && h !== location.hostname) ref = h.replace(/^www\./, ''); } catch (e) {} }
+    fetch(C.url + '/rest/v1/rpc/log_visit', { method: 'POST', keepalive: true, headers: { apikey: C.anonKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_visitor: v, p_page: page, p_ref: ref || null, p_mobile: matchMedia('(pointer:coarse)').matches, p_played: !!played }) }).catch(() => {});
+  } catch (e) {}
+}
+visit('board');
 load(); setInterval(() => { if (!document.hidden) load(); }, 60000);
 </script>
 </body></html>

@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Visitors · Sideways Drifter</title>
+<style>body{margin:0;background:#141110;color:#f4efe9;font:16px/1.45 system-ui,-apple-system,sans-serif;padding:24px 16px}main{max-width:640px;margin:0 auto}h1{font:italic 900 32px system-ui;margin:0 0 4px}h2{font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:#8f857c;margin:26px 0 6px}table{width:100%;border-collapse:collapse}th,td{padding:9px 6px;border-top:1px solid #2a2522;text-align:right;font-variant-numeric:tabular-nums}th{color:#8f857c;font:600 12px system-ui;text-transform:uppercase;border:0}th:first-child,td:first-child{text-align:left}.big{display:flex;gap:10px;flex-wrap:wrap}.big div{flex:1;min-width:130px;background:#211c19;border-radius:14px;padding:14px}.big b{display:block;font-size:30px}.big span{color:#b9aea4;font-size:13px}.note{color:#8f857c;font-size:13px;margin-top:18px}</style></head>
+<body><main><h1>Visitors</h1><div id="out">Loading…</div>
+<p class="note">One count per browser per day. "Played" means they started a run. Days are UTC. Refreshes every minute.</p></main>
+<script src="config.js"></script>
+<script>
+const C = window.SL_CONFIG || {}, O = document.getElementById('out'), n = x => Number(x || 0).toLocaleString('en-US');
+async function load() {
+  try {
+    const r = await fetch(C.url + '/rest/v1/rpc/visit_stats', { method: 'POST', headers: { apikey: C.anonKey, 'Content-Type': 'application/json' }, body: '{"p_days":30}' });
+    if (r.status === 404) { O.textContent = 'Visitor counting is not set up yet: run supabase/analytics.sql in Supabase.'; return; }
+    const S = await r.json(), D = S.days || [], t = D[0] && D[0].day === new Date().toISOString().slice(0, 10) ? D[0] : { visitors: 0, players: 0, mobile: 0 };
+    const tot = D.reduce((a, d) => a + d.visitors, 0);
+    O.innerHTML = `<div class="big"><div><b>${n(t.visitors)}</b><span>visitors today</span></div><div><b>${n(t.players)}</b><span>played today</span></div><div><b>${n(tot)}</b><span>visits, last 30 days</span></div></div>
+      <h2>By day</h2><table><tr><th>Day</th><th>Visitors</th><th>Played</th><th>Phone</th><th>Board</th></tr>${D.map(d => `<tr><td>${d.day}</td><td>${n(d.visitors)}</td><td>${n(d.players)}</td><td>${n(d.mobile)}</td><td>${n(d.board_views)}</td></tr>`).join('') || '<tr><td colspan="5">No visits yet.</td></tr>'}</table>
+      <h2>Where they came from</h2><table><tr><th>Source</th><th>Visitors</th></tr>${(S.sources || []).map(s => `<tr><td>${String(s.source).replace(/[<>&]/g, '')}</td><td>${n(s.visitors)}</td></tr>`).join('') || '<tr><td colspan="2">No visits yet.</td></tr>'}</table>`;
+  } catch (e) { O.textContent = 'Could not load the numbers. Try again in a moment.'; }
+}
+load(); setInterval(() => { if (!document.hidden) load(); }, 60000);
+</script></body></html>
