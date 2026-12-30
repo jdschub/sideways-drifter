@@ -525,8 +525,10 @@ void main() {
   } else col = texture2D(tScene, vUv).rgb;
   if (uDecode > 0.5) col = pow(col, vec3(2.2));
   if (uAO > 0.0) {
-    float a = 0.25 * (texture2D(tAO, vUv + uAOTexel * vec2(-0.75, -0.25)).r + texture2D(tAO, vUv + uAOTexel * vec2(0.75, 0.25)).r + texture2D(tAO, vUv + uAOTexel * vec2(0.25, -0.75)).r + texture2D(tAO, vUv + uAOTexel * vec2(-0.25, 0.75)).r);
-    col *= mix(1.0, a, uAO);
+    // 3x3 taps 1.5 texels apart over the half-res AO: hides its per-pixel noise pattern
+    float a = 0.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) a += texture2D(tAO, vUv + uAOTexel * vec2(float(x), float(y)) * 1.5).r * ((x == 0 && y == 0) ? 0.2 : 0.1);
+    // the scene's alpha holds how much smoke is in front (smoke draws alpha towards 0): AO belongs to the surface behind it, so fade it out under smoke
+    col *= mix(1.0, a, uAO * clamp(texture2D(tScene, vUv).a, 0.0, 1.0));
   }
   if (uBloom > 0.0) col += (texture2D(tB1, vUv).rgb * 0.7 + texture2D(tB2, vUv).rgb * 0.9) * uBloom;
   float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
@@ -943,6 +945,7 @@ const coneGeo = new THREE.ConeGeometry(0.28, 0.75, 10), coneMat = mat(0xff6a1a),
 function boxDist(o, x, z) { const cx = clamp(x, o.x - o.hx, o.x + o.hx), cz = clamp(z, o.z - o.hz, o.z + o.hz); return Math.hypot(x - cx, z - cz); }
 const LAYOUTS = ['Switchback', 'Figure eight', 'Sweepers', 'Technical'];
 let SPAWN = { x: 0, z: -20, h: 0 }, LAYOUT = 'Technical', COURSE = [];
+const POSTS = [];   // gate posts, for postFade()
 const dayNo = () => Math.round((Date.parse(DAY) - Date.parse(LAUNCH)) / 864e5) + 1;
 const triesUsed = () => store.get('sl_tries_' + DAY, 0);
 function layoutPoints(kind, R, N) {
@@ -997,7 +1000,7 @@ function setupDay() {
     SPAWN = { x: clamp(p0.x - tx * 26, -135, 135), z: clamp(p0.z - tz * 26, -135, 135), h: Math.atan2(tx, tz) };
     for (const o of boxes) { if (o.wall) continue; const d = boxDist(o, SPAWN.x, SPAWN.z); if (d < 4) { SPAWN.x += (SPAWN.x - o.x > 0 ? 1 : -1) * (5 - d); } }
   }
-  COURSE = pts;
+  COURSE = pts; POSTS.length = 0;
   const postMat = mat(0x222226), stripeMat = mat(0xf1ece2), clipMat = mat(0xffc35a, { emissive: 0xffa020, emissiveIntensity: 0.35 });
   pts.forEach((p, i) => {
     const prev = i ? pts[i - 1] : SPAWN, next = pts[i + 1] || (loop ? pts[0] : { x: p.x + (p.x - prev.x), z: p.z + (p.z - prev.z) });
@@ -1006,9 +1009,10 @@ function setupDay() {
     const cross = (p.x - prev.x) * (next.z - p.z) - (p.z - prev.z) * (next.x - p.x), side = cross > 0 ? 1 : -1, inner = side > 0 ? b : a;
     const g = new THREE.Group(); dayLayer.add(g);
     for (const q of [a, b]) {
-      const isIn = q === inner;
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 5, 10), postMat); post.position.set(q.x, 2.5, q.z); post.castShadow = true; g.add(post);
-      for (let k = 0; k < 3; k++) { const band = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.235, isIn ? 0.9 : 0.4, 10), isIn ? clipMat : stripeMat); band.position.set(q.x, 0.8 + k * 1.4, q.z); g.add(band); }
+      const isIn = q === inner, pm = [];
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 5, 10), postMat); post.position.set(q.x, 2.5, q.z); post.castShadow = true; g.add(post); pm.push(post);
+      for (let k = 0; k < 3; k++) { const band = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.235, isIn ? 0.9 : 0.4, 10), isIn ? clipMat : stripeMat); band.position.set(q.x, 0.8 + k * 1.4, q.z); g.add(band); pm.push(band); }
+      POSTS.push({ x: q.x, z: q.z, m: pm, hid: false });
       dBoxes.push({ x: q.x, z: q.z, hx: 0.3, hz: 0.3 });
     }
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; const c = cv.getContext('2d');
@@ -1074,6 +1078,15 @@ const roadTex = (() => {
 })();
 const checkTex = (() => { const cv = document.createElement('canvas'); cv.width = 256; cv.height = 32; const c = cv.getContext('2d'); for (let x = 0; x < 16; x++) for (let y = 0; y < 2; y++) { c.fillStyle = (x + y) & 1 ? '#111' : '#f4f1ea'; c.fillRect(x * 16, y * 16, 16, 16); } const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.magFilter = THREE.NearestFilter; return t; })();
 const ROAD_UV = 4; // metres per asphalt tile
+// gate posts between the camera and the car are hidden for that moment, so a post never fills the screen
+function postFade() {
+  const ax = camPos.x, az = camPos.z, bx = car.x - ax, bz = car.z - az, L2 = bx * bx + bz * bz || 1;
+  for (const p of POSTS) {
+    const t = ((p.x - ax) * bx + (p.z - az) * bz) / L2, cx = ax + bx * clamp(t, 0, 1) - p.x, cz = az + bz * clamp(t, 0, 1) - p.z;
+    const hide = t > -0.15 && t < 0.92 && cx * cx + cz * cz < 1.1 * 1.1;
+    if (hide !== p.hid) { p.hid = hide; for (const m of p.m) m.visible = !hide; }
+  }
+}
 function buildTrack(pts, loop, W, R) {
   const RW = W + 8, V = (x, z) => new THREE.Vector3(x, 0, z);
   const fx = Math.sin(SPAWN.h), fz = Math.cos(SPAWN.h);
@@ -1508,7 +1521,8 @@ function clearSkids() { skidPos.fill(0); skidGeo.attributes.position.needsUpdate
 const softTex = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d'); const g = c.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.5, 'rgba(255,255,255,.5)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(cv); })();
 function pool(n, additive) {
   const a = [];
-  for (let i = 0; i < n; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, transparent: true, depthWrite: false, opacity: 0, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending })); s.visible = false; scene.add(s); a.push({ s, life: 0, max: 1, vx: 0, vy: 0, vz: 0, a: 1, grow: 5, g: 0 }); }
+  for (let i = 0; i < n; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, transparent: true, depthWrite: false, opacity: 0, blending: additive ? THREE.AdditiveBlending : THREE.CustomBlending,
+    blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor })); s.visible = false; scene.add(s); a.push({ s, life: 0, max: 1, vx: 0, vy: 0, vz: 0, a: 1, grow: 5, g: 0 }); }
   a.i = 0; return a;
 }
 const smoke = pool(260, false), sparks = pool(120, true);
@@ -2627,7 +2641,7 @@ function frame(now) {
     camPos.lerp(new THREE.Vector3(car.x + Math.sin(orbitA) * r, mode === 'garage' ? 2.1 : 2.6, car.z + Math.cos(orbitA) * r), Math.min(1, dt * 3));
     camLook.set(car.x + Math.cos(orbitA) * off, 0.7, car.z - Math.sin(orbitA) * off);
   }
-  camera.position.copy(camPos);
+  camera.position.copy(camPos); postFade();
   if (shake > 0) { camera.position.x += (Math.random() - .5) * shake; camera.position.y += (Math.random() - .5) * shake; shake = Math.max(0, shake - dt * 2.5); }
   camera.lookAt(camLook);
   fovKick = Math.max(0, fovKick - dt * 10);
